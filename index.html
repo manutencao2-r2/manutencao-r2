@@ -442,6 +442,7 @@ body.r2-portal-mode .app, body.r2-portal-mode #login-screen, body.r2-portal-mode
       <div class="actions">
         <div class="user-pick" id="user-info"><i class="ti ti-user"></i><span id="usel" style="font-size:13px;font-weight:500"></span><span id="perfil-badge" style="font-size:10px;padding:1px 6px;border-radius:6px;margin-left:4px;font-weight:700"></span></div>
         <button class="btn sec sm" onclick="reload()" title="Atualizar dados"><i class="ti ti-refresh"></i></button>
+        <button class="btn sec sm" onclick="r2PushPainel()" title="Notificações de chamados urgentes"><i class="ti ti-bell"></i></button>
         <button class="btn sec sm" onclick="r2TrocarSenha()" title="Trocar minha senha"><i class="ti ti-key"></i></button>
         <button class="btn sec sm" onclick="fazerLogout()" title="Sair" style="color:#c0392b"><i class="ti ti-logout"></i></button>
         <div id="stpill" class="status-pill"><span class="dot"></span><span id="stxt">Conectado</span></div>
@@ -487,7 +488,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-11-28.1';
+var R2_VERSAO = '2026-11-28.2';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -4478,7 +4479,11 @@ function campoMais(){
     '<div class="cp-sec">Alertas</div><div class="cp-grp">'+
       '<button class="cp-mi" onclick="r2AlertaSet(!r2AlertaLigado())"><i class="ti ti-'+(r2AlertaLigado()?'bell-ringing':'bell-off')+'"></i><span><b>Alerta de urgentes</b><small>Som e vibração quando entra chamado urgente</small></span>'+
         '<span style="margin-left:auto;font-size:12px;font-weight:700;padding:4px 10px;border-radius:12px;'+(r2AlertaLigado()?'background:#2D6A4F;color:#fff':'background:#E0E8E2;color:#6b7770')+'">'+(r2AlertaLigado()?'Ligado':'Desligado')+'</span></button>'+
-      item('ti-volume','Testar alerta','Toca o som e vibra uma vez','r2AlarmeTeste()')+'</div>'+
+      item('ti-volume','Testar alerta','Toca o som e vibra uma vez','r2AlarmeTeste()')+
+      (function(){ var st=r2PushStatus(), t={ativo:'Ativas: chegam com a tela desligada',inativo:'Toque para ativar',bloqueado:'Bloqueadas no navegador',ios:'Instale o app na tela inicial para receber',nao:'Não suportadas neste navegador'}[st];
+        return item(st==='ativo'?'ti-bell-check':'ti-bell-plus','Notificações com tela desligada',t,st==='ativo'?'r2PushPainel()':(st==='ios'?'r2PushBateria()':'r2PushAtivar(false)')); })()+
+      item('ti-send','Enviar notificação de teste','Chega em poucos segundos','r2PushTeste()')+
+      item('ti-battery-charging','Para chegar na hora','Instalar o app e liberar a bateria','r2PushBateria()')+'</div>'+
     '<div class="cp-sec">Sistema</div><div class="cp-grp">'+
       item('ti-refresh','Atualizar dados','Busca as informações mais recentes','reload()')+
       (getPerfil()!=='operador'?item('ti-brand-google-drive','Pasta de fotos no Drive','Abre as fotos deste hotel','abrirDriveHotel()'):'')+
@@ -4925,6 +4930,7 @@ async function fazerLogin(){
 }
 
 function fazerLogout(){
+  try{ if(typeof r2PushDesativar==='function') r2PushDesativar(); }catch(e){}
   var tk=r2TokenHotel(), eraPortal=R2_SESSAO&&R2_SESSAO.tipo==='portal';
   if(tk) r2Rpc('r2_logout',{p_token:tk}).catch(function(){});
   try{ localStorage.removeItem(R2K('sessao')); localStorage.removeItem(R2K('sessao_info')); localStorage.removeItem(R2K('lg_user')); }catch(e){}
@@ -5213,6 +5219,115 @@ function notificarUrgente(chamado,mudou){
     if(Date.now()>R2AL.fim){ r2AlarmeParar(false); return; }
     r2Bip();
   },5000);
+}
+
+/* ---------- Notificacoes com tela desligada (Web Push) ---------- */
+var R2PUSH={chave:null,ocupado:false};
+function r2PushSuportado(){ return ('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window); }
+function r2EhIOS(){ return /iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1); }
+function r2Instalado(){ try{ return (window.top.matchMedia&&window.top.matchMedia('(display-mode: standalone)').matches)||window.top.navigator.standalone===true; }catch(e){ return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true; } }
+function r2B64(s){ var p='='.repeat((4-s.length%4)%4), b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/')), a=new Uint8Array(b.length); for(var i=0;i<b.length;i++) a[i]=b.charCodeAt(i); return a; }
+async function r2PushReg(){
+  var reg=await navigator.serviceWorker.getRegistration('./');
+  if(!reg) reg=await navigator.serviceWorker.register('./sw.js');
+  return navigator.serviceWorker.ready;
+}
+function r2PushStatus(){
+  if(!r2PushSuportado()) return r2EhIOS()?'ios':'nao';
+  if(Notification.permission==='denied') return 'bloqueado';
+  try{ if(localStorage.getItem(R2K('push_on'))==='1'&&Notification.permission==='granted') return 'ativo'; }catch(e){}
+  return 'inativo';
+}
+async function r2PushAtivar(silencioso){
+  if(R2PUSH.ocupado) return false; R2PUSH.ocupado=true;
+  try{
+    if(!r2PushSuportado()){ if(!silencioso) alert(r2EhIOS()?'No iPhone, as notificações só funcionam com o app instalado: toque em Compartilhar > Adicionar à Tela de Início e abra o sistema pelo ícone.':'Este navegador não suporta notificações.'); return false; }
+    var perm=Notification.permission;
+    if(perm==='default'){ if(silencioso) return false; perm=await Notification.requestPermission(); }
+    if(perm!=='granted'){ if(!silencioso) alert('As notificações estão bloqueadas. Libere nas configurações do navegador (cadeado ao lado do endereço > Notificações > Permitir).'); return false; }
+    if(!R2PUSH.chave) R2PUSH.chave=await r2Rpc('r2_push_chave',{});
+    if(!R2PUSH.chave) throw new Error('chave indisponível');
+    var reg=await r2PushReg();
+    var sub=await reg.pushManager.getSubscription();
+    var chave=r2B64(R2PUSH.chave);
+    if(sub&&sub.options&&sub.options.applicationServerKey){
+      var atual=new Uint8Array(sub.options.applicationServerKey);
+      if(atual.length!==chave.length||atual.some(function(v,i){return v!==chave[i];})){ await sub.unsubscribe(); sub=null; }
+    }
+    if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:chave});
+    var j=sub.toJSON();
+    var r=await r2Rpc('r2_push_salvar',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth,p_navegador:String(navigator.userAgent).slice(0,190)});
+    if(!r||!r.ok) throw new Error((r&&r.erro)||'falha ao salvar');
+    try{ localStorage.setItem(R2K('push_on'),'1'); }catch(e){}
+    return true;
+  }catch(e){
+    console.warn('Push',e);
+    if(!silencioso) alert('Não foi possível ativar as notificações: '+(e&&e.message||e));
+    return false;
+  }finally{ R2PUSH.ocupado=false; if(window.CAMPO&&CAMPO.on){ try{campoRender();}catch(e){} } }
+}
+async function r2PushDesativar(){
+  try{ localStorage.setItem(R2K('push_on'),'0'); }catch(e){}
+  try{
+    if(!r2PushSuportado()) return;
+    var reg=await navigator.serviceWorker.getRegistration('./'); if(!reg) return;
+    var sub=await reg.pushManager.getSubscription(); if(!sub) return;
+    try{ await r2Rpc('r2_push_remover',{p_endpoint:sub.endpoint}); }catch(e){}
+    await sub.unsubscribe();
+  }catch(e){ console.warn('Push off',e); }
+}
+async function r2PushTeste(){
+  if(r2PushStatus()!=='ativo'){ var ok=await r2PushAtivar(false); if(!ok) return; }
+  try{
+    var r=await r2Rpc('r2_push_teste',{});
+    if(r&&r.ok) alert('Notificação de teste enviada. Ela deve chegar em poucos segundos. Para conferir com a tela desligada, bloqueie o celular agora.');
+    else if(r&&r.erro==='sem_celular'){ await r2PushAtivar(false); alert('Celular cadastrado. Toque em "Enviar notificação de teste" de novo.'); }
+    else alert('Não foi possível enviar o teste.');
+  }catch(e){ alert('Não foi possível enviar o teste: '+(e&&e.message||e)); }
+}
+function r2PushBateria(){
+  openModal('Para os avisos chegarem na hora',
+    '<div style="font-size:14px;line-height:1.55">'+
+    '<b>Android</b><br>1. Instale o app: no Chrome, menu ⋮ &gt; <b>Instalar app</b> (ou Adicionar à tela inicial).<br>'+
+    '2. Configurações do celular &gt; Apps &gt; <b>Chrome</b> &gt; Bateria &gt; <b>Sem restrições</b>.<br>'+
+    '3. Em Xiaomi: Apps &gt; Chrome &gt; Economia de bateria &gt; <b>Sem restrições</b> e ative <b>Início automático</b>.<br>'+
+    '4. Deixe as notificações do Chrome e deste app ligadas, com som.<br><br>'+
+    '<b>iPhone</b> (iOS 16.4 ou mais novo)<br>1. No Safari, toque em <b>Compartilhar</b> &gt; <b>Adicionar à Tela de Início</b>.<br>'+
+    '2. Abra o sistema pelo ícone novo, entre com seu usuário e toque em <b>Ativar notificações</b>.<br><br>'+
+    '<span style="color:#6b7770">No modo silencioso ou Não Perturbe, o celular segue as regras dele, como em qualquer app.</span></div>',
+    [{l:'Entendi',c:'',f:closeModal}]);
+}
+function r2PushPainel(){
+  var st=r2PushStatus();
+  var txt={ativo:'Ativas neste aparelho.',inativo:'Desligadas neste aparelho.',bloqueado:'Bloqueadas no navegador. Libere em: cadeado ao lado do endereço > Notificações > Permitir.',ios:'No iPhone, instale o app na tela inicial para receber.',nao:'Este navegador não suporta notificações.'}[st];
+  openModal('Notificações de chamados urgentes',
+    '<div style="font-size:14px;line-height:1.5;margin-bottom:10px">Avisam na hora, mesmo com o sistema fechado, quando entra um chamado urgente no '+esc(R2_NOME)+'.</div>'+
+    '<div style="background:#F5F7F5;border-radius:8px;padding:10px 12px;font-size:14px"><b>Situação:</b> '+txt+'</div>',
+    [{l:'Fechar',c:'sec',f:closeModal},
+     st==='ativo'?{l:'Desligar',c:'sec',f:function(){closeModal();r2PushDesativar();}}:{l:'Ativar',c:'',f:function(){closeModal();r2PushAtivar(false);}},
+     {l:'Enviar teste',c:'',f:function(){closeModal();r2PushTeste();}}]);
+}
+// chave Ligado/Desligado do celular controla som, vibracao e notificacoes
+var r2AlertaSetBase=r2AlertaSet;
+r2AlertaSet=function(v){ r2AlertaSetBase(v); if(v) r2PushAtivar(false); else r2PushDesativar(); };
+// ao entrar: renova o cadastro do aparelho (sem perguntar nada) e abre o chamado vindo da notificacao
+(function(){
+  var feito=false;
+  var t=setInterval(function(){
+    if(feito||!ST.user||!ST.data) return; feito=true; clearInterval(t);
+    if(r2PushSuportado()&&Notification.permission==='granted'&&r2AlertaLigado()) r2PushAtivar(true);
+    var id=(new URLSearchParams(location.search)).get('chamado'); if(id) r2AbrirChamado(id);
+  },1500);
+  if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message',function(e){ if(e.data&&e.data.r2abrir) r2AbrirChamado(e.data.r2abrir); });
+})();
+function r2AbrirChamado(id){
+  var tenta=0;
+  (function vai(){
+    var c=ST.data&&(ST.data.chamados||[]).find(function(x){return x.id===id;});
+    if(!c){ if(tenta++<5){ try{reload();}catch(e){} setTimeout(vai,1500); } return; }
+    r2AlarmeParar(true);
+    if(window.CAMPO&&CAMPO.on&&typeof campoDetalhe==='function') campoDetalhe(id); else goto('chamados');
+  })();
 }
 
 /* ===== R2 - funcoes adicionais ===== */
