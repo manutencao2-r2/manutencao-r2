@@ -488,7 +488,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-11-28.3';
+var R2_VERSAO = '2026-11-28.4';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -4483,7 +4483,8 @@ function campoMais(){
       (function(){ var st=r2PushStatus(), t={ativo:'Ativas: chegam com a tela desligada',inativo:'Toque para ativar',bloqueado:'Bloqueadas no navegador',ios:'Instale o app na tela inicial para receber',nao:'Não suportadas neste navegador'}[st];
         return item(st==='ativo'?'ti-bell-check':'ti-bell-plus','Notificações com tela desligada',t,st==='ativo'?'r2PushPainel()':(st==='ios'?'r2PushBateria()':'r2PushAtivar(false)')); })()+
       item('ti-send','Enviar notificação de teste','Chega em poucos segundos','r2PushTeste()')+
-      item('ti-battery-charging','Para chegar na hora','Instalar o app e liberar a bateria','r2PushBateria()')+'</div>'+
+      item('ti-battery-charging','Para chegar na hora','Instalar o app e liberar a bateria','r2PushBateria()')+
+      item('ti-stethoscope','Diagnóstico das notificações','Mostra o que falta para os avisos chegarem','r2PushDiagnostico()')+'</div>'+
     '<div class="cp-sec">Sistema</div><div class="cp-grp">'+
       item('ti-refresh','Atualizar dados','Busca as informações mais recentes','reload()')+
       (getPerfil()!=='operador'?item('ti-brand-google-drive','Pasta de fotos no Drive','Abre as fotos deste hotel','abrirDriveHotel()'):'')+
@@ -5340,6 +5341,7 @@ function r2PushPainel(){
     '<div style="background:#F5F7F5;border-radius:8px;padding:10px 12px;font-size:14px"><b>Situação:</b> '+txt+'</div>',
     [{l:'Fechar',c:'sec',f:closeModal},
      st==='ativo'?{l:'Desligar',c:'sec',f:function(){closeModal();r2PushDesativar();}}:{l:'Ativar',c:'',f:function(){closeModal();r2PushAtivar(false);}},
+     {l:'Diagnóstico',c:'sec',f:function(){closeModal();r2PushDiagnostico();}},
      {l:'Enviar teste',c:'',f:function(){closeModal();r2PushTeste();}}]);
 }
 // chave Ligado/Desligado do celular controla som, vibracao e notificacoes
@@ -5363,6 +5365,36 @@ function r2AbrirChamado(id){
     r2AlarmeParar(true);
     if(window.CAMPO&&CAMPO.on&&typeof campoDetalhe==='function') campoDetalhe(id); else goto('chamados');
   })();
+}
+
+/* ---------- Diagnostico das notificacoes ---------- */
+async function r2PushDiagnostico(){
+  var L=[];
+  function linha(ok,t,d){ L.push('<div style="display:flex;gap:8px;padding:7px 0;border-bottom:1px solid #eef2ef;font-size:13.5px"><span style="font-weight:700;color:'+(ok===true?'#2D6A4F':ok===false?'#c0392b':'#b35c00')+'">'+(ok===true?'OK':ok===false?'NÃO':'?')+'</span><span style="flex:1"><b>'+t+'</b>'+(d?'<br><span style="color:#6b7770">'+d+'</span>':'')+'</span></div>'); }
+  var sup=r2PushSuportado();
+  linha(sup,'Navegador aceita notificações',sup?'':(r2EhIOS()?'No iPhone: instale pela opção Adicionar à Tela de Início e abra pelo ícone.':'Use o Chrome atualizado.'));
+  var perm=('Notification' in window)?Notification.permission:'indisponível';
+  linha(perm==='granted'?true:perm==='denied'?false:null,'Permissão do celular: '+({granted:'liberada',denied:'bloqueada',default:'ainda não pediu'}[perm]||perm),perm==='denied'?'Libere em: Configurações do celular > Apps > Chrome (ou o app do hotel) > Notificações.':'');
+  linha(r2Instalado()?true:null,'App instalado na tela inicial',r2Instalado()?'':'Recomendado: menu ⋮ do Chrome > Instalar app.');
+  var reg=null, versao='', sub=null;
+  if(sup){
+    try{ reg=await navigator.serviceWorker.getRegistration('./'); }catch(e){}
+    if(reg&&reg.active){
+      versao=await new Promise(function(ok){ try{ var ch=new MessageChannel(); ch.port1.onmessage=function(e){ok(e.data);}; reg.active.postMessage('versao',[ch.port2]); setTimeout(function(){ok('antiga');},1500);}catch(e){ok('?');} });
+      try{ sub=await reg.pushManager.getSubscription(); }catch(e){}
+    }
+    linha(!!(reg&&reg.active)&&versao!=='antiga','Serviço de notificações do app',reg&&reg.active?('Versão: '+versao+(versao==='antiga'?' (feche o app por completo e abra de novo)':'')):'Não registrado. Feche e abra o app.');
+    linha(!!sub,'Aparelho inscrito para receber',sub?'':'Toque em Ativar abaixo.');
+  }
+  var srv=null; try{ srv=await r2Rpc('r2_push_contagem',{}); }catch(e){}
+  linha(srv&&srv.meus>0,'Cadastrado no servidor',srv?('Aparelhos seus: '+srv.meus+' · Aparelhos do hotel: '+srv.hotel):'Sem conexão');
+  linha(r2AlertaLigado(),'Chave Alerta de urgentes',r2AlertaLigado()?'Ligado':'Desligado no menu Mais');
+  openModal('Diagnóstico das notificações',
+    '<div>'+L.join('')+'</div><div style="font-size:12.5px;color:#6b7770;margin-top:10px;line-height:1.45">Quem abre o chamado urgente não recebe o aviso dele mesmo. Para testar de verdade, abra o urgente com outro usuário, em outro aparelho.</div>',
+    [{l:'Fechar',c:'sec',f:closeModal},
+     {l:'Ativar',c:'sec',f:function(){closeModal();r2PushAtivar(false).then(function(ok){ if(ok) r2PushDiagnostico(); });}},
+     {l:'Aviso local',c:'sec',f:function(){ if(reg) reg.showNotification('Teste local · '+R2_NOME.replace('Laghetto ',''),{body:'Se você está vendo isto, o celular mostra os avisos do app.',tag:'teste-local',vibrate:[300,100,300],icon:'icon-192.png'}); else alert('Serviço de notificações não registrado.'); }},
+     {l:'Teste pelo servidor',c:'',f:function(){closeModal();r2PushTeste();}}]);
 }
 
 /* ===== R2 - funcoes adicionais ===== */
