@@ -488,7 +488,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-11-28.2';
+var R2_VERSAO = '2026-11-28.3';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -4924,6 +4924,7 @@ async function fazerLogin(){
     try{ localStorage.setItem(R2K('sessao'),r.token); }catch(e){}
     erro.style.display='none'; senhaEl.value='';
     r2Entrar({tipo:'hotel',hotel:R2_HOTEL,usuario_id:r.usuario.id,nome:r.usuario.nome,perfil:r.usuario.perfil,_token:r.token});
+    if(r2SenhaFraca(senha,r.usuario)) setTimeout(function(){ r2TrocarSenhaObrigatoria(senha); },600);
   }catch(e){
     msg(r2SemRede(e)?'Sem conexão com o servidor. Verifique a internet e tente de novo.':'Não foi possível entrar: '+e.message);
   }
@@ -4996,13 +4997,13 @@ function r2TrocarSenha(){
   openModal('Trocar minha senha',
     '<div class="form-grid" style="grid-template-columns:1fr">'+
       '<div><label>Senha atual</label><input id="ts-a" type="password" autocomplete="current-password"></div>'+
-      '<div><label>Nova senha (mínimo 4 caracteres)</label><input id="ts-n" type="password" autocomplete="new-password"></div>'+
+      '<div><label>Nova senha (mínimo 6, sem sequência)</label><input id="ts-n" type="password" autocomplete="new-password"></div>'+
       '<div><label>Repita a nova senha</label><input id="ts-c" type="password" autocomplete="new-password"></div>'+
       '<div id="ts-er" style="display:none;color:#c0392b;font-size:13px"></div></div>',
     [{l:'Cancelar',c:'sec',f:closeModal},{l:'Salvar',c:'',f:async function(){
       var a=document.getElementById('ts-a').value, n=document.getElementById('ts-n').value, c=document.getElementById('ts-c').value, er=document.getElementById('ts-er');
       function msg(t){ er.style.display='block'; er.textContent=t; }
-      if(n.length<4) return msg('A nova senha precisa ter pelo menos 4 caracteres.');
+      if(r2SenhaFraca(n,{login:'',nome:ST.user})) return msg('Senha fácil demais. Use pelo menos 6 caracteres, sem sequência ou repetição.');
       if(n!==c) return msg('A repetição não confere com a nova senha.');
       try{
         var r=await r2Rpc('r2_trocar_senha',{p_atual:a,p_nova:n});
@@ -5010,6 +5011,40 @@ function r2TrocarSenha(){
         msg(r&&r.erro==='bloqueado'?'Muitas tentativas erradas. Tente de novo em 15 minutos.':r&&r.erro==='senha'?'A senha atual está errada.':'Não foi possível trocar a senha.');
       }catch(e){ msg('Sem conexão. Tente de novo.'); }
     }}]);
+}
+
+/* senha fraca: troca obrigatoria no login */
+function r2SenhaFraca(s,u){
+  s=String(s||''); var l=s.toLowerCase();
+  var fracas=['123456','1234','12345','123','0000','000000','111111','1111','123123','654321','senha','admin','adm','laghetto'];
+  if(s.length<6||fracas.indexOf(l)>=0) return true;
+  if(u&&(l===String(u.login||'').toLowerCase()||l===String(u.nome||'').toLowerCase())) return true;
+  return /^(\d)\1+$/.test(s);
+}
+function r2TrocarSenhaObrigatoria(atual){
+  var old=document.getElementById('r2-senha-obr'); if(old) old.remove();
+  var d=document.createElement('div'); d.id='r2-senha-obr';
+  d.style.cssText='position:fixed;inset:0;z-index:4000;background:rgba(10,42,34,.85);display:flex;align-items:center;justify-content:center;padding:16px';
+  d.innerHTML='<div style="background:#fff;border-radius:14px;max-width:380px;width:100%;padding:20px;font-family:inherit">'+
+    '<div style="font-size:18px;font-weight:700;color:#1B4332;margin-bottom:6px">Crie uma senha nova</div>'+
+    '<div style="font-size:13.5px;color:#4a5a52;line-height:1.45;margin-bottom:12px">Sua senha atual é fácil de adivinhar. Para proteger os dados do hotel, escolha uma senha nova com pelo menos 6 caracteres, que não seja sequência nem repetição.</div>'+
+    '<label style="font-size:12px;color:#6b7770">Nova senha</label><input id="so-n" type="password" autocomplete="new-password" style="width:100%;margin:4px 0 10px;padding:10px;border:1px solid #cdd8d0;border-radius:8px;font-size:15px">'+
+    '<label style="font-size:12px;color:#6b7770">Repita a nova senha</label><input id="so-c" type="password" autocomplete="new-password" style="width:100%;margin:4px 0 10px;padding:10px;border:1px solid #cdd8d0;border-radius:8px;font-size:15px">'+
+    '<div id="so-er" style="display:none;color:#c0392b;font-size:13px;margin-bottom:8px"></div>'+
+    '<button id="so-ok" style="width:100%;background:#2D6A4F;color:#fff;border:0;border-radius:10px;padding:12px;font-size:15px;font-weight:700;cursor:pointer">Salvar nova senha</button></div>';
+  document.body.appendChild(d);
+  var er=d.querySelector('#so-er'); function msg(t){ er.style.display='block'; er.textContent=t; }
+  d.querySelector('#so-ok').onclick=async function(){
+    var n=d.querySelector('#so-n').value, c=d.querySelector('#so-c').value;
+    if(r2SenhaFraca(n,{login:'',nome:ST.user})) return msg('Essa senha ainda é fácil demais. Use pelo menos 6 caracteres, sem sequência ou repetição.');
+    if(n===atual) return msg('A nova senha precisa ser diferente da atual.');
+    if(n!==c) return msg('A repetição não confere.');
+    try{
+      var r=await r2Rpc('r2_trocar_senha',{p_atual:atual,p_nova:n});
+      if(r&&r.ok){ d.remove(); alert('Senha trocada. Use a nova senha nos outros aparelhos.'); return; }
+      msg('Não foi possível trocar a senha. Tente de novo.');
+    }catch(e){ msg('Sem conexão. Tente de novo.'); }
+  };
 }
 
 /* ===== R2 melhorias 2026-11-28: pontuacao, alarme de urgentes, edicao pelo Admin, Gestao sem Operador ===== */
