@@ -1,7 +1,7 @@
 /* Service worker da Manutencao R2: abre sem internet e mantem o app atualizado.
    HTML: rede primeiro (sempre a versao nova), cache se estiver offline.
    Bibliotecas e icones: cache primeiro. API do Supabase e Google Drive: nunca em cache. */
-const CACHE = 'r2-manutencao-v2';
+const CACHE = 'r2-manutencao-v3';
 const BASE = [
   './', './index.html', './manifest.json', './icon-192.png', './icon-512.png',
   './stilo-centro.html','./stilo-borges.html','./stilo-vita.html','./stilo-garden.html','./chateau.html','./golden.html','./pedras-altas.html',
@@ -32,10 +32,31 @@ self.addEventListener('fetch', e => {
     return r;
   }).catch(() => hit)));
 });
+// notificacao de chamado urgente (chega mesmo com o app fechado)
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { title: 'Manutenção R2', body: e.data ? e.data.text() : '' }; }
+  const hotel = String(d.url || '').split('.html')[0];
+  e.waitUntil(self.registration.showNotification(d.title || 'Manutenção R2', {
+    body: d.body || '', tag: d.tag || 'r2', renotify: true,
+    requireInteraction: /^urgente/.test(d.tag || ''),
+    icon: hotel ? 'icon-' + hotel + '-192.png' : 'icon-192.png',
+    vibrate: [400, 150, 400, 150, 600],
+    data: { url: d.url || '', hotel: hotel, chamado: (String(d.url || '').match(/chamado=([^&]+)/) || [])[1] || '' }
+  }));
+});
 self.addEventListener('notificationclick', e => {
   e.notification.close();
+  const d = e.notification.data || {};
+  const id = d.chamado ? decodeURIComponent(d.chamado) : '';
   e.waitUntil(self.clients.matchAll({type: 'window', includeUncontrolled: true}).then(cs => {
-    for (const c of cs) { if ('focus' in c) return c.focus(); }
-    if (self.clients.openWindow) return self.clients.openWindow(e.notification.data && e.notification.data.url || './');
+    const meus = cs.filter(c => !d.hotel || c.url.indexOf('hotel=' + d.hotel) >= 0 || c.url.indexOf(d.hotel + '.html') >= 0);
+    if (meus.length) {
+      meus.forEach(c => { try { c.postMessage({ r2abrir: id }); } catch (_) {} });
+      const top = meus.find(c => c.frameType !== 'nested') || meus[0];
+      if ('focus' in top) return top.focus();
+    }
+    const alvo = d.hotel ? ('index.html?hotel=' + d.hotel + (id ? '&chamado=' + encodeURIComponent(id) : '')) : './';
+    if (self.clients.openWindow) return self.clients.openWindow(alvo);
   }));
 });
