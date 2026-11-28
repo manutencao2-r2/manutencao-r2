@@ -487,7 +487,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-11-25.2';
+var R2_VERSAO = '2026-11-28.1';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -559,7 +559,7 @@ function iniciarRealtimeLegado(){
   }
 }
 
-function notificarUrgente(chamado){
+function notificarUrgenteLegado(chamado){
   if(chamado&&chamado.criadoPor===ST.user) return;
   try{
     if(document.hidden&&'Notification' in window&&Notification.permission==='granted'&&navigator.serviceWorker){
@@ -881,7 +881,7 @@ async function updateChamado(d){
   await sbPatch('chamados?id=eq.'+d.id,upd);
   return {ok:true};
 }
-async function deleteChamado(d){await sbDelete('chamados?id=eq.'+d.id);return {ok:true};}
+async function deleteChamadoLegado(d){await sbDelete('chamados?id=eq.'+d.id);return {ok:true};}
 
 /* ---- LEMBRETES ---- */
 async function addLembrete(d){
@@ -938,7 +938,7 @@ async function saveChecklistLote(d){
 }
 
 /* ---- ATIVIDADES ---- */
-async function registrarAtividade(d){
+async function registrarAtividadeLegado(d){
   var id=uid();
   await sbPost('registros_atividades',{id:id,atividade:d.atividade||'',feito_por:d.feito_por||'',feito_em:new Date().toISOString(),obs:d.obs||''});
   if(d.feito_por){
@@ -1084,7 +1084,7 @@ async function saveQuizPergunta(d){
   return {ok:true};
 }
 async function deleteQuizPergunta(d){await sbDelete('quiz_perguntas?id=eq.'+d.id);return {ok:true};}
-async function salvarRespostaQuiz(d){
+async function salvarRespostaQuizLegado(d){
   var mes=new Date().toISOString().slice(0,7);
   var existing=await sbGet('quiz_respostas?treinamento_id=eq.'+d.treinamento_id+'&usuario_id=eq.'+d.usuario_id);
   var jaRespondeuMes=existing&&existing.some(function(r){return String(r.respondido_em||'').slice(0,7)===mes;});
@@ -1254,7 +1254,7 @@ function checkPerm(acao){
   return false;
 }
 
-function buildNav() {
+function buildNavBase() {
   var nav=document.getElementById('nav'), h='';
   var temLemb=false;
   if(ST.data&&ST.data.lembretes){
@@ -1277,7 +1277,7 @@ function buildNav() {
   nav.innerHTML=h;
 }
 function pgName(id){for(var i=0;i<PAGES.length;i++){if(Array.isArray(PAGES[i])&&PAGES[i][0]===id)return PAGES[i][1];}return '';}
-function goto(p){
+function gotoBase(p){
   if(p==='preventivas') PREV.lista=null;
   if(p==='drive'){ GAL.dados=null; GAL.erro=''; }
   var anterior=ST.page;
@@ -1300,7 +1300,7 @@ function toggleSb(){
   if(ov) ov.style.display=open?'block':'none';
 }
 
-function render() {
+function renderBase() {
   if(window.CAMPO&&CAMPO.on){ try{campoRender();}catch(e){console.error(e);} }
   if(ST.page === 'equipe_dp'){ renderEquipeDP(); return; }
   if(!ST.data) return;
@@ -1539,6 +1539,7 @@ function moverBtns(ch){
     html+='<button class="btn sm sec" data-id="'+ch.id+'" data-st="'+st+'" onclick="moverKcard(this)">'+
       '<i class="ti '+icons[st]+'"></i> '+labels[st]+'</button>';
   });
+  html+=r2BtnEditar(ch);
   html+='<button class="btn sm danger" data-id="'+ch.id+'" onclick="delChEl(this)"><i class="ti ti-trash"></i></button>';
   return html;
 }
@@ -1591,7 +1592,7 @@ function abrirKcard(id){
   );
 }
 
-function moverKcard(el){
+function moverKcardLegado(el){
   if(!reqUser()) return;
   var id=el.getAttribute('data-id');
   var st=el.getAttribute('data-st');
@@ -1659,7 +1660,7 @@ function tblCh(lista,comp) {
         '<td data-l="Status"><span class="badge '+(c.status==='Aberto'?'aberto':'concluido')+'">'+esc(c.status)+'</span></td>'+
         '<td class="ar"><div class="ch-ac">'+
         '<button class="btn sm '+(c.status==='Aberto'?'':'sec')+'" onclick="togCh(\''+c.id+'\')"><i class="ti ti-'+(c.status==='Aberto'?'check':'rotate')+'"></i> '+(c.status==='Aberto'?'Concluir':'Reabrir')+'</button>'+
-        (comp?'':'<button class="btn sm danger" onclick="delCh(\''+c.id+'\')"><i class="ti ti-trash"></i></button>')+
+        r2BtnEditar(c)+(comp?'':'<button class="btn sm danger" onclick="delCh(\''+c.id+'\')"><i class="ti ti-trash"></i></button>')+
         '</div></td></tr>';
     }).join('')+'</tbody></table>';
 }
@@ -4297,7 +4298,7 @@ var CAMPO_FN = {
   },
   atividade: async function(d){
     var ex=await sbGet('registros_atividades?id=eq.'+encodeURIComponent(d.reg.id)+'&select=id');
-    if(!ex||!ex.length){ var r=Object.assign({},d.reg); delete r._pend; await sbPost('registros_atividades',r); if(d.pts) await registrarPontos(d.pts); }
+    if(!ex||!ex.length){ var r=Object.assign({},d.reg); delete r._pend; await sbPost('registros_atividades',r); if(d.pts&&await r2PtsAtividadeLivre(d.pts.usuario_nome,r.atividade||'')) await registrarPontos(d.pts); }
   },
   checklist: async function(d){ await saveChecklistEstado(d); }
 };
@@ -4474,9 +4475,13 @@ function campoMais(){
   return '<div class="cp-card cp-perfil"><div class="cp-av">'+esc(ini)+'</div><div><b>'+esc(ST.user||'-')+'</b><small>'+esc(R2_NOME)+' · Manutenção</small></div></div>'+
     (CAMPO.fila.length?'<div class="cp-aviso" style="margin-bottom:12px">'+CAMPO.fila.length+' registro(s) aguardando internet. Não saia da conta antes de enviar.</div>':'')+
     (ST.offline?'<div class="cp-aviso" style="margin-bottom:12px">Sem conexão: mostrando dados salvos em '+fmtDT(localStorage.getItem(R2K('cache_em')))+'.</div>':'')+
+    '<div class="cp-sec">Alertas</div><div class="cp-grp">'+
+      '<button class="cp-mi" onclick="r2AlertaSet(!r2AlertaLigado())"><i class="ti ti-'+(r2AlertaLigado()?'bell-ringing':'bell-off')+'"></i><span><b>Alerta de urgentes</b><small>Som e vibração quando entra chamado urgente</small></span>'+
+        '<span style="margin-left:auto;font-size:12px;font-weight:700;padding:4px 10px;border-radius:12px;'+(r2AlertaLigado()?'background:#2D6A4F;color:#fff':'background:#E0E8E2;color:#6b7770')+'">'+(r2AlertaLigado()?'Ligado':'Desligado')+'</span></button>'+
+      item('ti-volume','Testar alerta','Toca o som e vibra uma vez','r2AlarmeTeste()')+'</div>'+
     '<div class="cp-sec">Sistema</div><div class="cp-grp">'+
       item('ti-refresh','Atualizar dados','Busca as informações mais recentes','reload()')+
-      item('ti-brand-google-drive','Pasta de fotos no Drive','Abre as fotos deste hotel','abrirDriveHotel()')+
+      (getPerfil()!=='operador'?item('ti-brand-google-drive','Pasta de fotos no Drive','Abre as fotos deste hotel','abrirDriveHotel()'):'')+
       item('ti-layout-dashboard','Abrir sistema completo','Relatórios, configurações e cadastros','campoDesligar()')+
       item('ti-key','Trocar minha senha','','r2TrocarSenha()')+
       item('ti-logout','Sair','','campoSair();fazerLogout()','sair')+'</div>'+
@@ -4489,6 +4494,7 @@ function campoDetalhe(id){
   if(c.status!=='Concluido'){
     if(c.status!=='Andamento'||c.tecnico!==ST.user) botoes+='<button class="btn sec cp-big" onclick="campoAssumir(\''+esc(id)+'\')"><i class="ti ti-player-play"></i> Assumir</button>';
     botoes+='<button class="btn cp-big" onclick="campoConcluir(\''+esc(id)+'\')"><i class="ti ti-check"></i> Concluir</button>';
+    if(isAdmin()) botoes+='<button class="btn sec cp-big" onclick="closeModal();editarChamado(\''+esc(id)+'\')"><i class="ti ti-pencil"></i> Editar chamado</button>';
   }
   openModal(c.local||'Chamado',
     '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">'+campoBadgeP(c.prioridade)+'<span class="cp-pr" style="background:#E0E8E2;color:#1B4332">'+esc(c.status)+'</span></div>'+
@@ -4963,11 +4969,14 @@ function iniciarRealtime(){
     supaClient.channel('r2-sinal-'+R2_HOTEL)
       .on('postgres_changes',{event:'INSERT',schema:'public',table:'manut_sinal',filter:'hotel=eq.'+R2_HOTEL},function(p){
         var s=p.new||{};
+        var antes=(ST.data&&ST.data.chamados||[]).find(function(x){return x.id===s.chamado_id;});
+        var eraUrg=!!(antes&&antes.prioridade==='Urgente');
         sbGet('chamados?select=*&order=criadoEm.desc').then(function(lista){
           if(!lista||!ST.data) return;
           ST.data.chamados=lista; render();
-          if(s.evento==='INSERT'&&s.prioridade==='Urgente'){
-            var c=lista.find(function(x){return x.id===s.chamado_id;}); if(c) notificarUrgente(c);
+          if(s.prioridade==='Urgente'&&(s.evento==='INSERT'||(s.evento==='UPDATE'&&antes&&!eraUrg))){
+            var c=lista.find(function(x){return x.id===s.chamado_id;});
+            if(c&&!isConcluido(c.status)) notificarUrgente(c,s.evento==='UPDATE');
           }
         }).catch(function(){});
       })
@@ -4995,6 +5004,215 @@ function r2TrocarSenha(){
         msg(r&&r.erro==='bloqueado'?'Muitas tentativas erradas. Tente de novo em 15 minutos.':r&&r.erro==='senha'?'A senha atual está errada.':'Não foi possível trocar a senha.');
       }catch(e){ msg('Sem conexão. Tente de novo.'); }
     }}]);
+}
+
+/* ===== R2 melhorias 2026-11-28: pontuacao, alarme de urgentes, edicao pelo Admin, Gestao sem Operador ===== */
+
+/* ---------- Operador sem acesso a Gestao (mantem Ranking e Treinamentos) ---------- */
+var R2_GESTAO_BLOQ=['relatorio','gastos','historico','drive','config'];
+function r2PodeVer(p){ return getPerfil()!=='operador' || R2_GESTAO_BLOQ.indexOf(p)<0; }
+function r2PodarNav(){
+  if(!ST.data || getPerfil()!=='operador') return;
+  R2_GESTAO_BLOQ.forEach(function(p){ var e=document.getElementById('nav-'+p); if(e) e.parentNode.removeChild(e); });
+}
+function buildNav(){
+  if(ST.data && !r2PodeVer(ST.page)) ST.page='dashboard';
+  buildNavBase();
+  r2PodarNav();
+}
+function goto(p){
+  if(ST.data && !r2PodeVer(p)){ alert('Seu perfil não tem acesso a esta área.'); p='dashboard'; }
+  gotoBase(p);
+}
+function render(){
+  if(ST.data && !r2PodeVer(ST.page)){ ST.page='dashboard'; try{ buildNav(); }catch(e){} }
+  renderBase();
+  r2PodarNav();
+}
+
+/* ---------- Pontuacao ---------- */
+// mesma atividade, mesmo tecnico: so pontua de novo depois de 1 hora
+async function r2PtsAtividadeLivre(nome, atividade){
+  try{
+    var desde=new Date(Date.now()-3600*1000).toISOString();
+    var r=await sbGet('pontos?select=id&tipo=eq.atividade_recorrente&usuario_nome=eq.'+encodeURIComponent(nome)+
+      '&descricao=eq.'+encodeURIComponent('Atividade: '+atividade)+'&criado_em=gte.'+encodeURIComponent(desde)+'&limit=1');
+    return !(r && r.length);
+  }catch(e){ return true; }
+}
+async function registrarAtividade(d){
+  var id=uid();
+  await sbPost('registros_atividades',{id:id,atividade:d.atividade||'',feito_por:d.feito_por||'',feito_em:new Date().toISOString(),obs:d.obs||''});
+  var pts=0;
+  if(d.feito_por && await r2PtsAtividadeLivre(d.feito_por, d.atividade||'')){
+    pts=await getPts('atividade',3);
+    await registrarPontos({usuario_id:d.feito_por,usuario_nome:d.feito_por,
+      tipo:'atividade_recorrente',descricao:'Atividade: '+(d.atividade||''),pontos:pts,referencia:id});
+  }
+  return {ok:true,id:id,pontos:pts};
+}
+// quiz usa o valor configurado em Pontuacoes
+async function salvarRespostaQuiz(d){
+  var mes=new Date().toISOString().slice(0,7);
+  var existing=await sbGet('quiz_respostas?treinamento_id=eq.'+d.treinamento_id+'&usuario_id=eq.'+d.usuario_id);
+  var jaRespondeuMes=existing&&existing.some(function(r){return String(r.respondido_em||'').slice(0,7)===mes;});
+  if(jaRespondeuMes) return {ok:false,msg:'Ja respondido este mes'};
+  var pts=Number(d.acertos||0)*(await getPts('quiz',5));
+  await sbPost('quiz_respostas',{id:uid(),treinamento_id:d.treinamento_id,usuario_id:d.usuario_id,
+    usuario_nome:d.usuario_nome,acertos:d.acertos,total:d.total,pontos_ganhos:pts,respondido_em:new Date().toISOString()});
+  await registrarPontos({usuario_id:d.usuario_id,usuario_nome:d.usuario_nome,
+    tipo:'quiz',descricao:'Quiz: '+(d.titulo||''),pontos:pts,referencia:d.treinamento_id});
+  return {ok:true,pontos:pts};
+}
+// excluir chamado tira os pontos ligados a ele
+async function deleteChamado(d){
+  await sbDelete('chamados?id=eq.'+d.id);
+  try{ await sbDelete('pontos?referencia=eq.'+encodeURIComponent(d.id)); }catch(e){ console.warn('Pontos do chamado nao removidos',e); }
+  return {ok:true};
+}
+// mover no quadro passa pelas mesmas regras de concluir e reabrir (pontos e penalidade)
+function moverKcard(el){
+  if(!reqUser()) return;
+  var id=el.getAttribute('data-id'), st=el.getAttribute('data-st');
+  var ch=(ST.data.chamados||[]).find(function(x){return x.id===id;}); if(!ch) return;
+  var eraConc=isConcluido(ch.status), vaiConc=st==='Concluido';
+  ch.status=st;
+  if(vaiConc){ch.concluidoPor=ST.user;ch.concluidoEm=new Date().toISOString();}
+  else if(eraConc){ch.concluidoPor=null;ch.concluidoEm=null;}
+  render();
+  if(vaiConc&&!eraConc) call('toggleChamado',{id:id,concluidoPor:ST.user},reload,function(){reload();});
+  else if(eraConc&&!vaiConc) call('toggleChamado',{id:id,concluidoPor:ST.user},function(){
+      if(st!=='Aberto') call('updateChamado',{id:id,status:st},reload,function(){reload();}); else reload(); },function(){reload();});
+  else call('updateChamado',{id:id,status:st},reload,function(){reload();});
+}
+
+/* ---------- Edicao do chamado aberto (somente Admin) ---------- */
+var R2_EDITEI={};
+function r2BtnEditar(c){
+  return (isAdmin()&&c&&!isConcluido(c.status))?'<button class="btn sm sec" data-id="'+esc(c.id)+'" onclick="editarChamado(this.getAttribute(\'data-id\'))" title="Editar chamado"><i class="ti ti-pencil"></i></button>':'';
+}
+function editarChamado(id){
+  if(!isAdmin()){ alert('Somente o administrador pode editar chamados.'); return; }
+  var c=(ST.data.chamados||[]).find(function(x){return x.id===id;});
+  if(!c){ alert('Chamado não encontrado.'); return; }
+  if(isConcluido(c.status)){ alert('Chamado concluído não pode ser editado.'); return; }
+  var cfg=ST.data.config||{};
+  var aptos=(ST.data.apartamentos||[]).map(String), areas=(cfg.areasComuns||[]).map(String), tec=(cfg.areasTecnicas||[]).map(String);
+  var users=(ST.data.usuarios||[]).map(function(u){return u.nome;}).filter(Boolean);
+  function op(v,sel,rot){ return '<option value="'+esc(v)+'"'+(v===sel?' selected':'')+'>'+esc(rot||v)+'</option>'; }
+  var locOk=aptos.indexOf(String(c.local||''))>=0||areas.indexOf(String(c.local||''))>=0;
+  var locHtml='<select id="ed-local">'+(locOk?'':op(String(c.local||''),String(c.local||''),(c.local||'(sem local)')+' (atual)'))+
+    (aptos.length?'<optgroup label="Apartamentos">'+aptos.map(function(a){return op(a,String(c.local||''));}).join('')+'</optgroup>':'')+
+    (areas.length?'<optgroup label="Áreas comuns">'+areas.map(function(a){return op(a,String(c.local||''));}).join('')+'</optgroup>':'')+'</select>';
+  var tecL=tec.slice(); if(c.areaTecnica&&tecL.indexOf(c.areaTecnica)<0) tecL.unshift(c.areaTecnica);
+  var usL=users.slice(); if(c.tecnico&&usL.indexOf(c.tecnico)<0) usL.unshift(c.tecnico);
+  openModal('Editar chamado',
+    '<div class="form-grid" style="grid-template-columns:1fr">'+
+      '<div><label>Local</label>'+locHtml+'</div>'+
+      '<div><label>Área técnica</label><select id="ed-area">'+op('',c.areaTecnica||'','(sem área)')+tecL.map(function(a){return op(a,c.areaTecnica||'');}).join('')+'</select></div>'+
+      '<div><label>Prioridade</label><select id="ed-prio">'+['Baixa','Media','Alta','Urgente'].map(function(p){return op(p,c.prioridade||'Media',p==='Media'?'Média':p);}).join('')+'</select></div>'+
+      '<div><label>Técnico</label><select id="ed-tec">'+op('',c.tecnico||'','(ninguém)')+usL.map(function(u){return op(u,c.tecnico||'');}).join('')+'</select></div>'+
+      '<div><label>Descrição</label><textarea id="ed-desc" rows="4" maxlength="1000" style="width:100%">'+esc(c.descricao||'')+'</textarea></div>'+
+      '<div style="font-size:12px;color:#6b7770">Aberto por '+esc(c.criadoPor||'-')+'. A alteração fica registrada.</div>'+
+    '</div>',
+    [{l:'Cancelar',c:'sec',f:closeModal},{l:'Salvar',c:'',f:function(){ r2SalvarEdicao(id); }}]);
+}
+async function r2SalvarEdicao(id){
+  var c=(ST.data.chamados||[]).find(function(x){return x.id===id;}); if(!c) return;
+  var g=function(k){ var e=document.getElementById(k); return e?e.value:''; };
+  var novo={local:g('ed-local'),areaTecnica:g('ed-area'),prioridade:g('ed-prio')||'Media',tecnico:g('ed-tec')||null,descricao:g('ed-desc').trim()};
+  novo.tipoLocal=(ST.data.apartamentos||[]).map(String).indexOf(String(novo.local))>=0?'apartamento':'area';
+  var upd={};
+  Object.keys(novo).forEach(function(k){ if(String(novo[k]==null?'':novo[k])!==String(c[k]==null?'':c[k])) upd[k]=novo[k]; });
+  if(!Object.keys(upd).length){ closeModal(); return; }
+  if(upd.tecnico&&c.status==='Aberto') upd.status='Andamento';
+  try{
+    R2_EDITEI[id]=Date.now();
+    await sbPatch('chamados?id=eq.'+encodeURIComponent(id),upd);
+    Object.assign(c,upd); closeModal(); render(); reload();
+  }catch(e){ alert('Não foi possível salvar: '+(e&&e.message||e)); }
+}
+
+/* ---------- Alarme de chamados urgentes ---------- */
+var R2AL={ctx:null,timer:null,fim:0,lista:[]};
+function r2AlertaLigado(){ try{ return localStorage.getItem(R2K('alerta_urg'))!=='0'; }catch(e){ return true; } }
+function r2AlertaSet(v){
+  try{ localStorage.setItem(R2K('alerta_urg'),v?'1':'0'); }catch(e){}
+  if(!v) r2AlarmeParar(false);
+  if(v){ r2Audio(); if(navigator.vibrate) navigator.vibrate(150); }
+  if(window.CAMPO&&CAMPO.on){ try{campoRender();}catch(e){} }
+}
+function r2Audio(){
+  try{
+    if(!R2AL.ctx) R2AL.ctx=new (window.AudioContext||window.webkitAudioContext)();
+    if(R2AL.ctx.state==='suspended') R2AL.ctx.resume();
+  }catch(e){}
+  return R2AL.ctx;
+}
+// o navegador so libera som depois de um toque: prepara o audio no primeiro toque
+['pointerdown','touchstart','keydown'].forEach(function(ev){ document.addEventListener(ev,function(){ r2Audio(); },{passive:true}); });
+function r2Bip(){
+  var ctx=r2Audio();
+  if(ctx){ try{
+    var t=ctx.currentTime;
+    [[880,0,.18],[880,.24,.18],[1175,.48,.35]].forEach(function(b){
+      var o=ctx.createOscillator(), g=ctx.createGain();
+      o.type='square'; o.frequency.value=b[0]; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(.0001,t+b[1]); g.gain.exponentialRampToValueAtTime(.35,t+b[1]+.02);
+      g.gain.exponentialRampToValueAtTime(.0001,t+b[1]+b[2]);
+      o.start(t+b[1]); o.stop(t+b[1]+b[2]+.05);
+    });
+  }catch(e){} }
+  if(navigator.vibrate) navigator.vibrate([400,150,400,150,600]);
+}
+function r2AlarmeParar(ciente){
+  if(R2AL.timer){ clearInterval(R2AL.timer); R2AL.timer=null; }
+  if(navigator.vibrate) navigator.vibrate(0);
+  if(ciente!==false){ var b=document.getElementById('r2-alarme'); if(b) b.parentNode.removeChild(b); R2AL.lista=[]; }
+}
+function r2AlarmeTeste(){
+  r2Audio(); r2Bip();
+  if('Notification' in window&&Notification.permission==='default') Notification.requestPermission();
+}
+function r2AlarmeBanner(){
+  var b=document.getElementById('r2-alarme');
+  if(!b){ b=document.createElement('div'); b.id='r2-alarme'; document.body.appendChild(b); }
+  b.style.cssText='position:fixed;left:12px;right:12px;top:12px;z-index:3000;max-width:440px;margin:0 auto;background:#c0392b;color:#fff;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);padding:14px 16px;font-family:inherit;animation:r2pulso 1s ease-in-out infinite alternate';
+  b.innerHTML='<style>@keyframes r2pulso{from{transform:scale(1)}to{transform:scale(1.02)}}</style>'+
+    '<div style="font-size:18px;font-weight:700;margin-bottom:6px"><i class="ti ti-alert-triangle"></i> CHAMADO URGENTE'+(R2AL.lista.length>1?' ('+R2AL.lista.length+')':'')+'</div>'+
+    R2AL.lista.map(function(c){
+      return '<div data-id="'+esc(c.id)+'" onclick="r2AlarmeAbrir(this.getAttribute(\'data-id\'))" style="background:rgba(255,255,255,.14);border-radius:10px;padding:8px 10px;margin-bottom:6px;cursor:pointer;font-size:14px;line-height:1.35">'+
+        '<b>'+esc(c.local||'-')+'</b> · '+esc(c.areaTecnica||'')+(c.descricao?'<br><span style="opacity:.9">'+esc(String(c.descricao).slice(0,120))+'</span>':'')+
+        '<br><span style="font-size:12px;opacity:.8">'+(c._mudou?'Alterado para urgente':'Aberto por '+esc(c.criadoPor||'-'))+'</span></div>';
+    }).join('')+
+    '<button onclick="r2AlarmeParar(true)" style="width:100%;margin-top:4px;background:#fff;color:#c0392b;border:0;border-radius:10px;padding:12px;font-size:16px;font-weight:700;cursor:pointer">Ciente</button>';
+}
+function r2AlarmeAbrir(id){
+  r2AlarmeParar(true);
+  if(window.CAMPO&&CAMPO.on&&typeof campoDetalhe==='function'){ campoDetalhe(id); return; }
+  goto('chamados');
+}
+function notificarUrgente(chamado,mudou){
+  if(!chamado) return;
+  if(!mudou&&chamado.criadoPor===ST.user) return;
+  if(mudou&&R2_EDITEI[chamado.id]&&Date.now()-R2_EDITEI[chamado.id]<15000) return;
+  var ligado=r2AlertaLigado();
+  if(ligado){ try{
+    if(document.hidden&&'Notification' in window&&Notification.permission==='granted'&&navigator.serviceWorker){
+      navigator.serviceWorker.ready.then(function(reg){ reg.showNotification('Chamado URGENTE - '+R2_NOME.replace('Laghetto ',''),{
+        body:(chamado.local||'-')+' · '+(chamado.areaTecnica||'')+(chamado.descricao?'\n'+chamado.descricao:''),
+        icon:'icon-192.png',badge:'icon-192.png',vibrate:[400,150,400,150,600],tag:'urgente-'+chamado.id,requireInteraction:true,data:{url:location.href}}); });
+    }
+  }catch(e){} }
+  if(!R2AL.lista.some(function(x){return x.id===chamado.id;})) R2AL.lista.unshift(Object.assign({},chamado,{_mudou:!!mudou}));
+  r2AlarmeBanner();
+  if(!ligado) return;
+  r2Bip();
+  R2AL.fim=Date.now()+60000;
+  if(!R2AL.timer) R2AL.timer=setInterval(function(){
+    if(Date.now()>R2AL.fim){ r2AlarmeParar(false); return; }
+    r2Bip();
+  },5000);
 }
 
 /* ===== R2 - funcoes adicionais ===== */
