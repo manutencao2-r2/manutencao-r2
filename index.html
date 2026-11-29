@@ -488,7 +488,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-11-28.4';
+var R2_VERSAO = '2026-11-29.1';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -6473,12 +6473,19 @@ function r2pSecGeral(){
     kpi('ti-clock','Tempo médio',r2pFmtH(r2pMedia(tot.t)),'da abertura à conclusão')+
     kpi('ti-cash','Gastos',r2pFmtR(tot.g),pctG==null?'sem orçamento lançado':pctG+'% do orçamento',pctG!=null&&pctG>100?'red':'')+
   '</div>';
+  var est=L.reduce(function(s,p){s.ap+=p.aptos;s.ar+=p.areas;s.us+=p.usr;if(p.aptos)s.hc++;return s;},{ap:0,ar:0,us:0,hc:0});
+  h+='<div class="r2p-kpis r2p-est" style="grid-template-columns:repeat(3,1fr)">'+
+    kpi('ti-building','Apartamentos',est.ap.toLocaleString('pt-BR'),(L.length>1?est.hc+' de '+L.length+' hotéis com apartamentos cadastrados':'cadastrados no hotel'))+
+    kpi('ti-map-pin','Áreas comuns',est.ar.toLocaleString('pt-BR'),'recepção, piscina, cozinha e outras')+
+    kpi('ti-users','Usuários',est.us.toLocaleString('pt-BR'),'equipe com acesso ao sistema')+
+  '</div>';
   h+='<div class="r2p-card"><h3><i class="ti ti-table"></i> Situação por hotel</h3>'+
     '<div class="r2p-hcards">'+L.map(function(p){
       return '<div class="r2p-hcard" onclick="r2pAbrirHotel(\''+p.h.slug+'\')"><div class="hc-top"><b>'+r2pEsc(p.h.nome.replace('Laghetto ',''))+'</b>'+
         (p.urg?'<span class="r2p-pill bad">'+p.urg+' urgente'+(p.urg>1?'s':'')+'</span>':'')+'<i class="ti ti-chevron-right"></i></div>'+
         '<div class="hc-num"><div><b>'+(p.abertos+p.andamento)+'</b><span>em aberto</span></div><div><b>'+p.criados+'</b><span>abertos</span></div>'+
-        '<div><b>'+p.concMes+'</b><span>concluídos</span></div><div><b>'+r2pFmtH(r2pMedia(p.tempos))+'</b><span>tempo médio</span></div></div></div>';
+        '<div><b>'+p.concMes+'</b><span>concluídos</span></div><div><b>'+r2pFmtH(r2pMedia(p.tempos))+'</b><span>tempo médio</span></div></div>'+
+        '<div style="font-size:12px;color:#6b7770;margin-top:8px"><i class="ti ti-building"></i> '+(p.aptos?p.aptos+' aptos':'aptos não cadastrados')+' · '+p.areas+' áreas comuns</div></div>';
     }).join('')+'</div>'+
     '<div class="r2p-htbl" style="overflow-x:auto"><table class="r2p-tbl"><thead><tr>'+
     '<th>Hotel</th><th class="n">Em aberto</th><th class="n">Urgentes</th><th class="n hm">Programados</th><th class="n">Abertos período</th><th class="n">Concluídos período</th><th class="n hm">Tempo médio</th><th class="n hm">Mais antigo</th><th class="n hm">Atividades</th><th class="n hm">Gasto / Orçamento</th><th class="hm">Implantação</th>'+
