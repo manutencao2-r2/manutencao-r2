@@ -488,7 +488,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-11-29.1';
+var R2_VERSAO = '2026-11-30.1';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -4767,7 +4767,7 @@ function abrirDriveHotel(){
 }
 
 /* ---------- Galeria de fotos do Drive (Gestao) ---------- */
-var GAL = {dados:null, mes:'', local:'', carregando:false, erro:''};
+var GAL = {dados:null, mes:'', local:'', origem:'', carregando:false, erro:''};
 function galCarregar(mes){
   if(!window.R2_DRIVE_URL||R2_DRIVE_URL.indexOf('https://')!==0){ GAL.erro='Pasta do Drive não configurada.'; render(); return; }
   GAL.carregando=true; GAL.erro=''; if(ST.page==='drive') render();
@@ -4778,17 +4778,30 @@ function galCarregar(mes){
     .then(function(){ GAL.carregando=false; if(ST.page==='drive') render(); });
 }
 function galThumb(id,w){ return 'https://drive.google.com/thumbnail?id='+encodeURIComponent(id)+'&sz=w'+(w||400); }
-function galNomeMes(m){ return String(m||'').replace(/^(\d{4})-(\d{2}) (.*)$/,'$3 de $1'); }
+function galNomeMes(m){ return String(m||'').replace(/^(\d{4})-(\d{2})[ \-]+(.*)$/,'$3 de $1'); }
+/* data real da foto: pelo nome do arquivo (o Drive marca a data da copia) */
+function galData(f){
+  var n=String(f&&f.nome||''), m=n.match(/(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})/);
+  if(m) return m[1]+'-'+m[2]+'-'+m[3]+'T'+m[4]+':'+m[5]+':'+m[6]+'Z';
+  m=n.match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2})-(\d{2})/)||n.match(/(\d{4})-(\d{2})-(\d{2}) at (\d{2})\.(\d{2})/);
+  if(m) return new Date(m[1]+'-'+m[2]+'-'+m[3]+'T'+m[4]+':'+m[5]+':00-03:00').toISOString();
+  return f&&f.data||'';
+}
+/* foto de chamado (abertura/conclusao) ou foto avulsa do botao FOTOS */
+function galDeChamado(f){ return /^chamado-/i.test(f.nome||'')||(/^Chamado /i.test(f.desc||'')&&!/^Chamado avulsa/i.test(f.desc||'')); }
+function galFiltraOrigem(l){ return l.fotos.filter(function(f){ return !GAL.origem||(GAL.origem==='fotos'?!galDeChamado(f):galDeChamado(f)); }); }
 function renderGaleria(){
   if(!GAL.dados&&!GAL.carregando&&!GAL.erro) galCarregar('');
   var d=GAL.dados||{meses:[],locais:[]};
-  var locais=(d.locais||[]).filter(function(l){return !GAL.local||l.nome===GAL.local;});
-  var total=(d.locais||[]).reduce(function(s,l){return s+l.fotos.length;},0);
+  (d.locais||[]).forEach(function(l){ if(!l._ord){ l.fotos.sort(function(a,b){return galData(a)<galData(b)?1:-1;}); l._ord=1; } });
+  var locais=(d.locais||[]).filter(function(l){return !GAL.local||l.nome===GAL.local;}).map(function(l){return {nome:l.nome,fotos:galFiltraOrigem(l)};}).filter(function(l){return l.fotos.length;});
+  var total=locais.reduce(function(s,l){return s+l.fotos.length;},0);
   var topo='<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-bottom:14px">'+
     '<div><div style="font-size:16px;font-weight:700;color:#0A2A22">Fotos do '+esc(R2_NOME)+'</div>'+
       '<div style="font-size:13px;color:#6b7770">'+(GAL.carregando?'Carregando do Drive...':total+' foto(s) em '+esc(galNomeMes(GAL.mes)||'-'))+'</div></div>'+
     '<div class="gal-filtros">'+
       '<label>Mês<select onchange="GAL.local=\'\';galCarregar(this.value)"'+(d.meses.length?'':' disabled')+'>'+(d.meses.length?d.meses.map(function(m){return '<option value="'+esc(m)+'"'+(m===GAL.mes?' selected':'')+'>'+esc(galNomeMes(m))+'</option>';}).join(''):'<option>-</option>')+'</select></label>'+
+      '<label>Origem<select onchange="GAL.origem=this.value;render()"><option value="">Todas</option><option value="fotos"'+(GAL.origem==='fotos'?' selected':'')+'>Botão FOTOS</option><option value="chamados"'+(GAL.origem==='chamados'?' selected':'')+'>Chamados</option></select></label>'+
       '<label>Apto ou área<select onchange="GAL.local=this.value;render()"><option value="">Todos</option>'+(d.locais||[]).map(function(l){return '<option value="'+esc(l.nome)+'"'+(l.nome===GAL.local?' selected':'')+'>'+esc(l.nome)+' ('+l.fotos.length+')</option>';}).join('')+'</select></label>'+
       '<button class="btn sec" onclick="galCarregar(GAL.mes)"'+(GAL.carregando?' disabled':'')+'><i class="ti ti-refresh"></i> Atualizar</button>'+
       '<button class="btn sec" onclick="abrirDriveHotel()"><i class="ti ti-brand-google-drive"></i> Abrir no Drive</button>'+
@@ -4802,17 +4815,18 @@ function renderGaleria(){
       l.fotos.map(function(f){
         return '<button class="gal-item" data-id="'+esc(f.id)+'" data-loc="'+esc(l.nome)+'" onclick="galVer(this.getAttribute(\'data-loc\'),this.getAttribute(\'data-id\'))">'+
           '<img src="'+galThumb(f.id,400)+'" loading="lazy" alt="Foto '+esc(l.nome)+'" onerror="this.parentNode.classList.add(\'sem\')">'+
-          '<span>'+esc(fmtDT(f.data))+'</span></button>';
+          '<span>'+esc(fmtDT(galData(f)))+(galDeChamado(f)?' · chamado':' · FOTOS')+'</span></button>';
       }).join('')+'</div></div>';
   }).join('');
   return '<div class="card">'+topo+corpo+'</div>';
 }
 function galVer(loc,id){
-  var l=((GAL.dados&&GAL.dados.locais)||[]).find(function(x){return x.nome===loc;}); if(!l) return;
+  var l0=((GAL.dados&&GAL.dados.locais)||[]).find(function(x){return x.nome===loc;}); if(!l0) return;
+  var l={nome:l0.nome,fotos:galFiltraOrigem(l0)};
   var i=l.fotos.findIndex(function(f){return f.id===id;}); if(i<0) return;
   var f=l.fotos[i], ant=l.fotos[i-1], prox=l.fotos[i+1];
   var nav=function(x,ic,t){ return x?'<button class="btn sec" data-id="'+esc(x.id)+'" data-loc="'+esc(loc)+'" onclick="closeModal();galVer(this.getAttribute(\'data-loc\'),this.getAttribute(\'data-id\'))"><i class="ti '+ic+'"></i> '+t+'</button>':''; };
-  openModal(loc+' · '+fmtDT(f.data),
+  openModal(loc+' · '+fmtDT(galData(f))+(galDeChamado(f)?' · foto de chamado':' · botão FOTOS'),
     '<div class="gal-big"><img src="'+galThumb(f.id,1600)+'" alt="Foto '+esc(loc)+'"></div>'+
     (f.desc?'<div style="font-size:13px;color:#5d6b64;margin-top:8px">'+esc(f.desc)+'</div>':'')+
     '<div style="display:flex;gap:8px;justify-content:space-between;margin-top:10px;flex-wrap:wrap">'+
@@ -6652,7 +6666,7 @@ function r2pPDF(){
    valores, equipe, preventivas, destaques, fotos e observacoes)
    ===================================================================== */
 var R2P_REL_SEC=[['capa','Capa'],['resumo','Resumo executivo'],['hoteis','Situação por hotel'],['graficos','Gráficos'],['valores','Gastos e valores'],['equipe','Equipe e ranking'],['prev','Preventivas'],['destaques','Destaques e pendências'],['fotos','Fotos'],['obs','Observações do gestor']];
-R2P.rel = R2P.rel || (function(){ var r={sec:{},fotos:null,titulo:'',obs:''}; try{ var g=JSON.parse(localStorage.getItem('r2p_rel')||'{}'); r.sec=g.sec||{}; r.obs=g.obs||''; r.titulo=g.titulo||''; }catch(e){} R2P_REL_SEC.forEach(function(x){ if(r.sec[x[0]]===undefined) r.sec[x[0]]=true; }); return r; })();
+R2P.rel = R2P.rel || (function(){ var r={sec:{},fotos:null,titulo:'',obs:'',origem:''}; try{ var g=JSON.parse(localStorage.getItem('r2p_rel')||'{}'); r.sec=g.sec||{}; r.obs=g.obs||''; r.titulo=g.titulo||''; }catch(e){} R2P_REL_SEC.forEach(function(x){ if(r.sec[x[0]]===undefined) r.sec[x[0]]=true; }); return r; })();
 function r2pRelSalvar(){ try{ localStorage.setItem('r2p_rel',JSON.stringify({sec:R2P.rel.sec,obs:R2P.rel.obs,titulo:R2P.rel.titulo})); }catch(e){} }
 function r2pRelPerTexto(){
   var D=R2P.dados, MES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'], d=new Date();
@@ -6663,8 +6677,60 @@ function r2pRelPerTexto(){
 }
 function r2pRelTitulo(){ return R2P.rel.titulo||('Relatório de Manutenção — '+(R2P.f.hotel?r2pHotelNome(R2P.f.hotel):'Regional 2')); }
 function r2pRelFotoUrl(u,w){ u=String(u||''); return u.indexOf('drive.google.com/thumbnail')>=0?u.replace(/sz=w\d+/,'sz=w'+w):u; }
+/* Fotos do botao FOTOS: ficam so no Drive de cada hotel; o relatorio le pela galeria do Apps Script */
+R2P.drv = R2P.drv || {cache:{}, meses:{}, pend:0, erro:''};
+function r2pDrvData(f){
+  var n=String(f&&f.nome||''), m=n.match(/(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})/);
+  if(m) return m[1]+'-'+m[2]+'-'+m[3]+'T'+m[4]+':'+m[5]+':'+m[6]+'Z';
+  m=n.match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2})-(\d{2})/)||n.match(/(\d{4})-(\d{2})-(\d{2}) at (\d{2})\.(\d{2})/);
+  if(m) return new Date(m[1]+'-'+m[2]+'-'+m[3]+'T'+m[4]+':'+m[5]+':00-03:00').toISOString();
+  return f&&f.data||'';
+}
+function r2pDrvDeChamado(f){ return /^chamado-/i.test(f.nome||'')||(/^Chamado /i.test(f.desc||'')&&!/^Chamado avulsa/i.test(f.desc||'')); }
+function r2pDrvHoteis(){ return R2_HOTEIS.filter(function(h){return !R2P.f.hotel||h.slug===R2P.f.hotel;}); }
+function r2pDrvPost(nome,mes){
+  return fetch(R2_DRIVE_URL,{method:'POST',body:JSON.stringify({acao:'galeria',token:r2pTk(),hotel:nome,mes:mes||''})}).then(function(r){return r.json();})
+    .then(function(j){ if(!j||!j.ok) throw new Error((j&&j.erro)||'resposta inválida'); return j; });
+}
+function r2pDrvGuarda(slug,j){ if(j.mes) R2P.drv.cache[slug+'|'+j.mes]=j.locais||[]; }
+function r2pDrvFim(){ R2P.drv.pend--; if(R2P.drv.pend<=0&&R2P.aba==='relatorio'&&R2P.view==='dashboard') r2pRenderDash(); }
+function r2pDrvCarregar(){
+  if(!window.R2_DRIVE_URL||String(R2_DRIVE_URL).indexOf('https://')!==0||!R2P.dados) return;
+  var iniM=R2P.dados.ini?String(R2P.dados.ini).slice(0,7):'';
+  r2pDrvHoteis().forEach(function(h){
+    var pegaMeses=function(meses){
+      meses.filter(function(m){return !iniM||m.slice(0,7)>=iniM;}).forEach(function(m){
+        var k=h.slug+'|'+m; if(R2P.drv.cache[k]!==undefined) return;
+        R2P.drv.cache[k]=null; R2P.drv.pend++;
+        r2pDrvPost(h.nome,m).then(function(j){ r2pDrvGuarda(h.slug,j); }).catch(function(e){ delete R2P.drv.cache[k]; R2P.drv.erro=e.message; }).then(r2pDrvFim);
+      });
+    };
+    if(R2P.drv.meses[h.slug]){ pegaMeses(R2P.drv.meses[h.slug]); return; }
+    if(R2P.drv.meses[h.slug]===null) return;
+    R2P.drv.meses[h.slug]=null; R2P.drv.pend++;
+    r2pDrvPost(h.nome,'').then(function(j){ R2P.drv.meses[h.slug]=j.meses||[]; r2pDrvGuarda(h.slug,j); pegaMeses(R2P.drv.meses[h.slug]); })
+      .catch(function(e){ delete R2P.drv.meses[h.slug]; R2P.drv.erro=e.message; }).then(r2pDrvFim);
+  });
+}
+function r2pDrvCandidatas(){
+  var out=[], vistos={};
+  r2pDrvHoteis().forEach(function(h){
+    Object.keys(R2P.drv.cache).forEach(function(k){
+      if(k.indexOf(h.slug+'|')!==0||!R2P.drv.cache[k]) return;
+      R2P.drv.cache[k].forEach(function(l){ (l.fotos||[]).forEach(function(f){
+        if(r2pDrvDeChamado(f)||vistos[f.id]) return;
+        var dt=r2pDrvData(f); if(!r2pDentro(dt)) return;
+        vistos[f.id]=1;
+        out.push({url:'https://drive.google.com/thumbnail?id='+encodeURIComponent(f.id)+'&sz=w1600',ch:{hotel:h.slug,local:l.nome,areaTecnica:'',descricao:'Foto do botão FOTOS',status:'Avulsa',criadoEm:dt,concluidoEm:null,avulsa:true}});
+      }); });
+    });
+  });
+  return out;
+}
 function r2pRelCandidatas(){
-  var out=[];
+  var org=R2P.rel.origem||'';
+  var out=org==='chamados'?[]:r2pDrvCandidatas();
+  if(org==='fotos'){ out.sort(function(a,b){ return String(b.ch.criadoEm).localeCompare(String(a.ch.criadoEm)); }); return out; }
   r2pChSel().forEach(function(c){
     if(!(r2pDentro(c.criadoEm)||(c.concluidoEm&&r2pDentro(c.concluidoEm)))) return;
     var l=[]; try{ l=JSON.parse(c.fotos||'[]'); }catch(e){}
@@ -6681,6 +6747,7 @@ var _r2pRelT; function r2pRelTexto(campo,v){ R2P.rel[campo]=v; r2pRelSalvar(); c
 
 function r2pSecRelatorio(){
   if(!R2P.dados) return '<div class="r2p-card"><div class="r2p-empty">Carregando dados...</div></div>';
+  r2pDrvCarregar();
   var cand=r2pRelCandidatas();
   if(R2P.rel.fotos===null){ R2P.rel.fotos={}; cand.slice(0,6).forEach(function(x){R2P.rel.fotos[x.url]=true;}); }
   var nSel=Object.keys(R2P.rel.fotos).length;
@@ -6691,12 +6758,14 @@ function r2pSecRelatorio(){
     '<div class="r2p-relsecs">'+R2P_REL_SEC.map(function(x){return '<label><input type="checkbox"'+(R2P.rel.sec[x[0]]?' checked':'')+' onchange="r2pRelTogSec(\''+x[0]+'\',this.checked)"> '+x[1]+'</label>';}).join('')+'</div>'+
     '<label class="r2p-relobs">Observações do gestor (aparecem no fim do relatório)<textarea rows="3" placeholder="Ex.: destaques do mês, investimentos aprovados, metas para o próximo período..." oninput="r2pRelTexto(\'obs\',this.value)">'+r2pEsc(R2P.rel.obs)+'</textarea></label>'+
     '<div class="r2p-relfotos-h"><b>Fotos do período</b> <span>(<span id="r2p-rel-nf">'+nSel+'</span> selecionadas de '+cand.length+')</span>'+
+      '<select onchange="R2P.rel.origem=this.value;r2pRenderDash()" style="width:auto;padding:4px 8px"><option value="">Chamados e botão FOTOS</option><option value="chamados"'+(R2P.rel.origem==='chamados'?' selected':'')+'>Só chamados</option><option value="fotos"'+(R2P.rel.origem==='fotos'?' selected':'')+'>Só botão FOTOS</option></select>'+
+      (R2P.drv.pend>0?'<span><i class="ti ti-loader"></i> buscando fotos do botão FOTOS no Drive...</span>':(R2P.drv.erro?'<span style="color:#c0392b">Drive: '+r2pEsc(R2P.drv.erro)+'</span>':''))+
       (cand.length?'<button class="r2p-btn sm r2p-btn-out" onclick="r2pRelFotosTodas(true)">Marcar as 12 mais recentes</button><button class="r2p-btn sm r2p-btn-out" onclick="r2pRelFotosTodas(false)">Desmarcar todas</button>':'')+'</div>'+
-    (cand.length?'<div class="r2p-relfotos">'+cand.slice(0,60).map(function(x){
+    (cand.length?'<div class="r2p-relfotos">'+cand.slice(0,150).map(function(x){
       return '<label class="'+(R2P.rel.fotos[x.url]?'on':'')+'"><img src="'+r2pEsc(r2pRelFotoUrl(x.url,300))+'" loading="lazy" alt="">'+
         '<input type="checkbox"'+(R2P.rel.fotos[x.url]?' checked':'')+' data-u="'+r2pEsc(x.url)+'" onchange="this.parentNode.classList.toggle(\'on\',this.checked);r2pRelTogFoto(this.getAttribute(\'data-u\'),this.checked)">'+
-        '<span>'+r2pEsc(r2pHotelNome(x.ch.hotel)+' · '+(x.ch.local||'-'))+'</span></label>';
-    }).join('')+'</div>':'<div class="r2p-empty" style="padding:14px">Nenhum chamado com foto no período.</div>')+
+        '<span>'+r2pEsc(r2pHotelNome(x.ch.hotel)+' · '+(x.ch.local||'-')+(x.ch.avulsa?' · FOTOS':''))+'</span></label>';
+    }).join('')+'</div>':'<div class="r2p-empty" style="padding:14px">'+(R2P.drv.pend>0?'Buscando fotos...':'Nenhuma foto no período.')+'</div>')+
     '<div class="r2p-relacoes"><button class="r2p-btn" onclick="r2pRelPDF()"><i class="ti ti-file-type-pdf"></i> Gerar PDF do relatório</button>'+
       '<span>Na janela que abrir, escolha <b>Salvar como PDF</b>. A prévia abaixo é exatamente o que vai para o arquivo.</span></div>'+
   '</div>';
@@ -6805,7 +6874,7 @@ function r2pRelDoc(){
     for(var i=0;i<sel.length;i+=6){
       var grupo=sel.slice(i,i+6);
       slide('Registro fotográfico'+(sel.length>6?' ('+(i/6+1)+'/'+Math.ceil(sel.length/6)+')':''),'<div class="r2s-fotos n'+grupo.length+'">'+grupo.map(function(x){var c=x.ch;
-        return '<figure><img src="'+r2pEsc(r2pRelFotoUrl(x.url,1000))+'" alt=""><figcaption><b>'+r2pEsc((multi?r2pHotelNome(c.hotel)+' · ':'')+(c.local||'-'))+'</b> '+r2pEsc(c.areaTecnica?'· '+c.areaTecnica:'')+'<span>'+r2pEsc(String(c.descricao||'').replace(/\n/g,' ').slice(0,70))+'</span><em>'+(c.status==='Concluido'?'Concluído'+(c.concluidoPor?' por '+r2pEsc(c.concluidoPor):'')+' em '+new Date(c.concluidoEm).toLocaleDateString('pt-BR'):'Aberto em '+new Date(c.criadoEm).toLocaleDateString('pt-BR'))+'</em></figcaption></figure>';}).join('')+'</div>');
+        return '<figure><img src="'+r2pEsc(r2pRelFotoUrl(x.url,1000))+'" alt=""><figcaption><b>'+r2pEsc((multi?r2pHotelNome(c.hotel)+' · ':'')+(c.local||'-'))+'</b> '+r2pEsc(c.areaTecnica?'· '+c.areaTecnica:'')+'<span>'+r2pEsc(String(c.descricao||'').replace(/\n/g,' ').slice(0,70))+'</span><em>'+(c.avulsa?'Foto do botão FOTOS · '+new Date(c.criadoEm).toLocaleDateString('pt-BR'):c.status==='Concluido'?'Concluído'+(c.concluidoPor?' por '+r2pEsc(c.concluidoPor):'')+' em '+new Date(c.concluidoEm).toLocaleDateString('pt-BR'):'Aberto em '+new Date(c.criadoEm).toLocaleDateString('pt-BR'))+'</em></figcaption></figure>';}).join('')+'</div>');
     }
   }
   if(S.obs&&String(R2P.rel.obs||'').trim()) slide('Observações do gestor','<div class="r2s-obs">'+r2pEsc(R2P.rel.obs).replace(/\n/g,'<br>')+'</div>');
