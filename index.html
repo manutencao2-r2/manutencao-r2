@@ -488,7 +488,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-11-30.1';
+var R2_VERSAO = '2026-12-01.1';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -806,6 +806,7 @@ async function getAll(){
     config: {
       areasTecnicas:         cfg.areasTecnicas         || AREAS_TEC,
       areasComuns:           cfg.areasComuns           || AREAS_COM,
+      projetosAreas:         cfg.projetosAreas         || {},
       tiposChamado:          cfg.tiposChamado          || [],
       apartamentosExtras:    cfg.apartamentosExtras    || [],
       atividadesRecorrentes: cfg.atividadesRecorrentes || ATIVIDADES,
@@ -1717,6 +1718,12 @@ function setAptTab(el){
   render();
 }
 
+/* escopo do projeto: apartamentos e/ou areas comuns (guardado em config.projetosAreas) */
+function projEscopo(p){
+  var m=(ST.data.config&&ST.data.config.projetosAreas)||{}, e=(p&&m[p.id])||{};
+  return {aptos:e.aptos!==false, areas:Array.isArray(e.areas)?e.areas.map(String):[]};
+}
+function projItens(p){var e=projEscopo(p);return (e.aptos?(ST.data.apartamentos||[]).map(String):[]).concat(e.areas);}
 function renderAptsProjetos(){
   var projetos=(ST.data.projetos||[]).filter(function(p){return p.ativo==='sim';});
   var projetosAptos=ST.data.projetosAptos||[];
@@ -1747,8 +1754,9 @@ function renderAptsProjetos(){
   if(!proj) return sel;
 
   // Calcular progresso
-  var feitosIds=projetosAptos.filter(function(x){return x.projeto_id===projSel&&x.status==='feito';}).map(function(x){return x.apto;});
-  var total=aptos.length;
+  var esc0=projEscopo(proj), itens=projItens(proj);
+  var feitosIds=projetosAptos.filter(function(x){return x.projeto_id===projSel&&x.status==='feito'&&itens.indexOf(String(x.apto))>=0;}).map(function(x){return String(x.apto);});
+  var total=itens.length;
   var feitos=feitosIds.length;
   var pct=total?Math.round(feitos*100/total):0;
 
@@ -1760,7 +1768,7 @@ function renderAptsProjetos(){
       '</div>'+
       '<div style="text-align:right">'+
         '<div style="font-size:22px;font-weight:700;color:'+proj.cor+'">'+feitos+' / '+total+'</div>'+
-        '<div style="font-size:12px;color:#6b7770">apartamentos concluidos</div>'+
+        '<div style="font-size:12px;color:#6b7770">'+(esc0.areas.length?(esc0.aptos?'aptos e áreas concluídos':'áreas concluídas'):'apartamentos concluidos')+'</div>'+
       '</div>'+
     '</div>'+
     '<div style="height:10px;background:#E0E8E2;border-radius:6px;overflow:hidden;margin-bottom:6px">'+
@@ -1773,22 +1781,28 @@ function renderAptsProjetos(){
     '</div>'+
   '</div>';
 
-  // Grade de aptos
-  var grade='<div style="font-size:13px;color:#6b7770;margin-bottom:8px">Clique para marcar como feito / desfazer</div>'+
-    '<div class="aparts">'+
-    aptos.map(function(n){
-      var feito=feitosIds.indexOf(n)>=0;
-      var reg=projetosAptos.find(function(x){return x.projeto_id===projSel&&x.apto===n&&x.status==='feito';});
-      return '<div style="aspect-ratio:1;background:'+(feito?proj.cor:'#fff')+';border:1.5px solid '+(feito?proj.cor:'#E0E8E2')+';border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;transition:.2s;font-size:12px;font-weight:700;color:'+(feito?'#fff':'#555')+';position:relative" '+
-        'data-pid="'+projSel+'" data-apt="'+n+'" onclick="toggleProjAptoEl(this)" title="'+(reg?'Feito por '+esc(reg.feito_por||'-'):'Pendente')+'">'+
-        n+
-        (feito?'<div style="font-size:8px;margin-top:1px;opacity:.85"><i class="ti ti-check"></i></div>':'')+
-      '</div>';
-    }).join('')+
+  // Grade de aptos e areas comuns
+  function celula(n,larga){
+    var feito=feitosIds.indexOf(String(n))>=0;
+    var reg=projetosAptos.find(function(x){return x.projeto_id===projSel&&String(x.apto)===String(n)&&x.status==='feito';});
+    return '<div style="'+(larga?'min-height:54px;padding:8px 10px;text-align:center;line-height:1.2':'aspect-ratio:1')+';background:'+(feito?proj.cor:'#fff')+';border:1.5px solid '+(feito?proj.cor:'#E0E8E2')+';border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;transition:.2s;font-size:12px;font-weight:700;color:'+(feito?'#fff':'#555')+';position:relative" '+
+      'data-pid="'+esc(projSel)+'" data-apt="'+esc(n)+'" onclick="toggleProjAptoEl(this)" title="'+(reg?'Feito por '+esc(reg.feito_por||'-'):'Pendente')+'">'+
+      esc(n)+
+      (feito?'<div style="font-size:8px;margin-top:1px;opacity:.85"><i class="ti ti-check"></i></div>':'')+
     '</div>';
+  }
+  var grade='<div style="font-size:13px;color:#6b7770;margin-bottom:8px">Clique para marcar como feito / desfazer</div>';
+  if(esc0.aptos){
+    if(esc0.areas.length) grade+='<div style="font-size:13px;font-weight:700;color:#1B4332;margin:4px 0 8px"><i class="ti ti-bed"></i> Apartamentos</div>';
+    grade+='<div class="aparts">'+aptos.map(function(n){return celula(n,false);}).join('')+'</div>';
+  }
+  if(esc0.areas.length){
+    grade+='<div style="font-size:13px;font-weight:700;color:#1B4332;margin:'+(esc0.aptos?'20px':'4px')+' 0 8px"><i class="ti ti-map-pin"></i> Áreas comuns</div>'+
+      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px">'+esc0.areas.map(function(n){return celula(n,true);}).join('')+'</div>';
+  }
 
   // Lista dos feitos
-  var listFeitos=projetosAptos.filter(function(x){return x.projeto_id===projSel&&x.status==='feito';});
+  var listFeitos=projetosAptos.filter(function(x){return x.projeto_id===projSel&&x.status==='feito'&&itens.indexOf(String(x.apto))>=0;});
   listFeitos.sort(function(a,b){return String(b.feito_em||'').localeCompare(String(a.feito_em||''));});
   var listaHtml=listFeitos.length?
     '<div class="section" style="margin-top:16px"><h3 class="titulo"><i class="ti ti-checks"></i> Concluidos ('+listFeitos.length+')</h3>'+
@@ -1796,7 +1810,7 @@ function renderAptsProjetos(){
     listFeitos.slice(0,20).map(function(x){
       return '<div style="padding:8px 14px;border-bottom:1px solid #E0E8E2;display:flex;align-items:center;gap:12px;font-size:13px">'+
         '<div style="width:8px;height:8px;border-radius:50%;background:'+proj.cor+';flex-shrink:0"></div>'+
-        '<div style="font-weight:600;color:#1B4332;min-width:60px">Apto '+esc(x.apto)+'</div>'+
+        '<div style="font-weight:600;color:#1B4332;min-width:60px">'+(esc0.areas.indexOf(String(x.apto))>=0?'':'Apto ')+esc(x.apto)+'</div>'+
         '<div style="color:#6b7770;flex:1">'+esc(x.feito_por||'-')+'</div>'+
         '<div style="font-size:11px;color:#6b7770">'+fmtDT(x.feito_em)+'</div>'+
       '</div>';
@@ -3874,8 +3888,9 @@ function renderConfProjetos(){
       '<div style="display:flex;flex-direction:column;gap:10px">'+
       projetos.map(function(p){
         var aptos=ST.data.apartamentos||[];
-        var feitos=(ST.data.projetosAptos||[]).filter(function(x){return x.projeto_id===p.id&&x.status==='feito';}).length;
-        var pct=aptos.length?Math.round(feitos*100/aptos.length):0;
+        var itensP=projItens(p);
+        var feitos=(ST.data.projetosAptos||[]).filter(function(x){return x.projeto_id===p.id&&x.status==='feito'&&itensP.indexOf(String(x.apto))>=0;}).length;
+        var pct=itensP.length?Math.round(feitos*100/itensP.length):0;
         return '<div style="display:flex;align-items:center;gap:12px;padding:12px;background:#F5F7F5;border-radius:10px;border-left:4px solid '+p.cor+'">'+
           '<div style="flex:1">'+
             '<div style="font-weight:700;font-size:14px;color:#1B4332">'+esc(p.nome)+'</div>'+
@@ -3883,7 +3898,7 @@ function renderConfProjetos(){
             '<div style="margin-top:6px;height:4px;background:#E0E8E2;border-radius:2px;overflow:hidden">'+
               '<div style="height:100%;width:'+pct+'%;background:'+p.cor+';border-radius:2px"></div>'+
             '</div>'+
-            '<div style="font-size:11px;color:#6b7770;margin-top:3px">'+feitos+' de '+aptos.length+' aptos ('+pct+'%)</div>'+
+            '<div style="font-size:11px;color:#6b7770;margin-top:3px">'+feitos+' de '+itensP.length+(projEscopo(p).areas.length?' itens':' aptos')+' ('+pct+'%)</div>'+
           '</div>'+
           '<div style="display:flex;gap:6px">'+
             '<button class="btn sm sec" data-pid="'+p.id+'" onclick="editProjetoEl(this)"><i class="ti ti-pencil"></i></button>'+
@@ -3909,17 +3924,39 @@ function abrirProjetoForm(id){
       '<input id="pj-cor" type="hidden" value="'+esc(p.cor||'#2D6A4F')+'">'+
     '</div></div>'+
     '</div>'+
-    '<div style="margin-top:8px"><label>Descricao (opcional)</label><input id="pj-desc" value="'+esc(p.descricao||'')+'" placeholder="Ex: Trocar espelhos quebrados ou riscados"></div>',
+    '<div style="margin-top:8px"><label>Descricao (opcional)</label><input id="pj-desc" value="'+esc(p.descricao||'')+'" placeholder="Ex: Trocar espelhos quebrados ou riscados"></div>'+
+    projFormEscopo(ed),
     [{l:'Cancelar',c:'sec',f:closeModal},{l:'Salvar',c:'',f:function(){
       var nome=document.getElementById('pj-nome').value.trim();
       if(!nome){alert('Informe o nome');return;}
+      var aptosOn=document.getElementById('pj-aptos').checked;
+      var areasSel=[].slice.call(document.querySelectorAll('.pj-area:checked')).map(function(c){return c.value;});
+      if(!aptosOn&&!areasSel.length){alert('Escolha os apartamentos ou pelo menos uma área comum');return;}
       var novo={id:ed?ed.id:uid(),nome:nome,
         descricao:document.getElementById('pj-desc').value.trim(),
         cor:document.getElementById('pj-cor').value||'#2D6A4F',
         ativo:'sim',criado_por:ST.user};
-      call('saveProjeto',{projeto:novo},function(){closeModal();reload();});
+      var mapa=JSON.parse(JSON.stringify((ST.data.config&&ST.data.config.projetosAreas)||{}));
+      mapa[novo.id]={aptos:aptosOn,areas:areasSel};
+      call('saveProjeto',{projeto:novo},function(){
+        call('saveConfig',{config:{projetosAreas:mapa}},function(){closeModal();reload();});
+      });
     }}]);
 }
+function projFormEscopo(ed){
+  var e=projEscopo(ed), areas=(ST.data.config&&ST.data.config.areasComuns)||[];
+  return '<div style="margin-top:14px"><label>O que entra no projeto</label>'+
+    '<label style="display:flex;align-items:center;gap:8px;font-weight:500;margin:6px 0 10px;cursor:pointer"><input type="checkbox" id="pj-aptos" style="width:auto"'+(e.aptos?' checked':'')+'> Todos os apartamentos ('+(ST.data.apartamentos||[]).length+')</label>'+
+    (areas.length?
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="font-size:13px;font-weight:600;color:#1B4332">Áreas comuns</span>'+
+        '<span style="font-size:12px"><a href="#" onclick="projAreasTodas(true);return false">marcar todas</a> · <a href="#" onclick="projAreasTodas(false);return false">limpar</a></span></div>'+
+      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 12px;max-height:220px;overflow:auto;border:1px solid #E0E8E2;border-radius:8px;padding:8px 10px">'+
+        areas.map(function(a){return '<label style="display:flex;align-items:center;gap:8px;font-weight:400;font-size:13px;cursor:pointer;margin:0"><input type="checkbox" class="pj-area" style="width:auto" value="'+esc(a)+'"'+(e.areas.indexOf(String(a))>=0?' checked':'')+'> '+esc(a)+'</label>';}).join('')+
+      '</div>'
+    :'<div style="font-size:12px;color:#6b7770">Nenhuma área comum cadastrada. Cadastre em Configurações &gt; Áreas Comuns.</div>')+
+  '</div>';
+}
+function projAreasTodas(v){document.querySelectorAll('.pj-area').forEach(function(c){c.checked=v;});}
 function selCorProj(el){
   document.querySelectorAll('[data-cor]').forEach(function(e){e.style.border='3px solid transparent';});
   el.style.border='3px solid #000';
@@ -6195,18 +6232,21 @@ function r2pSair(){
    ===================================================================== */
 R2P.f = R2P.f || {hotel:'', per:'mes'};
 R2P.aba = R2P.aba || 'geral';
-var R2P_PER = [['mes','Este mês'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['ano','Este ano'],['tudo','Todo o período']];
+var R2P_PER = [['mes','Este mês'],['mespassado','Mês passado'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['ano','Este ano'],['tudo','Todo o período']];
 var R2P_COR = {concl:'#2F8F5B', aberto:'#D18A1F', urg:'#c0392b', alta:'#D18A1F', media:'#8A9A5B', baixa:'#9AA8A0', base:'#2D6A4F', escuro:'#0A2A22'};
 
 function r2pIsoMes(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
 function r2pIni(per){
   var d=new Date(); function iso(x){return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');}
   if(per==='mes') return r2pIsoMes()+'-01';
+  if(per==='mespassado'){ var a=new Date(d.getFullYear(),d.getMonth()-1,1); return a.getFullYear()+'-'+String(a.getMonth()+1).padStart(2,'0')+'-01'; }
   if(per==='30') return iso(new Date(Date.now()-30*864e5));
   if(per==='90') return iso(new Date(Date.now()-90*864e5));
   if(per==='ano') return d.getFullYear()+'-01-01';
   return '';
 }
+/* fim do periodo (exclusivo): so o mes passado tem fim */
+function r2pFim(per){ return per==='mespassado'?r2pIsoMes()+'-01':''; }
 function r2pPerNome(){var p=R2P_PER.find(function(x){return x[0]===R2P.f.per;});return p?p[1]:'';}
 function r2pHotelNome(s){var h=R2_HOTEIS.find(function(x){return x.slug===s;});return h?h.nome.replace('Laghetto ',''):s;}
 function r2pHoteisSel(){return R2P.f.hotel?R2_HOTEIS.filter(function(h){return h.slug===R2P.f.hotel;}):R2_HOTEIS;}
@@ -6231,7 +6271,9 @@ async function r2pCarregar(){
   R2P.carregando=true;R2P.erro='';
   var ini=r2pIni(R2P.f.per);
   var fCh=ini?'&or=(status.in.(Aberto,Andamento,Programado),criadoEm.gte.'+ini+',concluidoEm.gte.'+ini+')':'';
+  var fim=r2pFim(R2P.f.per);
   var fA=ini?'&feito_em=gte.'+ini:'', fP=ini?'&criado_em=gte.'+ini:'', fL=ini?'&lancado_em=gte.'+ini:'', fG=ini?'&mes=gte.'+ini.slice(0,7):'';
+  if(fim){ fA+='&feito_em=lt.'+fim; fP+='&criado_em=lt.'+fim; fL+='&lancado_em=lt.'+fim; fG+='&mes=lt.'+fim.slice(0,7); }
   try{
     var res=await Promise.all([
       r2pGetAll('r2_chamados?select=id,hotel,titulo,local,tipoLocal,areaTecnica,prioridade,status,descricao,criadoEm,criadoPor,concluidoEm,concluidoPor,reaberturas,tecnico,fotos,preventiva_id&order=criadoEm.desc'+fCh),
@@ -6243,7 +6285,7 @@ async function r2pCarregar(){
       r2pGetAll('r2_pontos?select=hotel,usuario_nome,pontos,tipo,criado_em'+fP),
       r2pGetAll('r2_preventivas?select=hotel,titulo,frequencia,ativo').catch(function(){return [];})
     ]);
-    R2P.dados={chamados:res[0],ativs:res[1],gastos:res[2],lancs:res[3],cfg:res[4],usuarios:res[5],pontos:res[6],prev:res[7]||[],ini:ini,em:new Date()};
+    R2P.dados={chamados:res[0],ativs:res[1],gastos:res[2],lancs:res[3],cfg:res[4],usuarios:res[5],pontos:res[6],prev:res[7]||[],ini:ini,fim:fim,em:new Date()};
     try{ R2P.uso=await r2pRpc('r2_uso_banco',{}); }catch(e){ R2P.uso={erro:e.message}; }
     try{ R2P.usoFotos=await r2pRpc('r2_uso_fotos',{}); }catch(e){ R2P.usoFotos=null; }
   }catch(e){R2P.erro=e.message;}
@@ -6255,7 +6297,7 @@ async function r2pCarregar(){
 }
 
 /* ---------- calculos ---------- */
-function r2pDentro(iso){var ini=R2P.dados.ini;return !ini||(iso&&String(iso)>=ini);}
+function r2pDentro(iso){var ini=R2P.dados.ini,fim=R2P.dados.fim;return (!ini||(iso&&String(iso)>=ini))&&(!fim||(iso&&String(iso)<fim));}
 function r2pChSel(){var hs=R2P.f.hotel;return (R2P.dados.chamados||[]).filter(function(c){return !hs||c.hotel===hs;});}
 function r2pResumo(){
   var D=R2P.dados, agora=Date.now();
@@ -6333,7 +6375,7 @@ function r2pColunas(series,rotulos,leg){ /* series: [[...],[...]] ; colunas agru
     '<div class="r2p-leg">'+leg.map(function(l,j){return '<span><i style="background:'+cores[j]+'"></i>'+l+'</span>';}).join('')+'</div>';
 }
 function r2pSerieTempo(chs){
-  var ini=R2P.dados.ini, hoje=new Date();
+  var ini=R2P.dados.ini, hoje=R2P.dados.fim?new Date(new Date(R2P.dados.fim+'T00:00:00')-864e5):new Date();
   var d0=ini?new Date(ini+'T00:00:00'):null;
   if(!d0){ var min=chs.reduce(function(m,c){var t=String(c.criadoEm||'').slice(0,10);return t&&(!m||t<m)?t:m;},''); d0=min?new Date(min+'T00:00:00'):new Date(Date.now()-30*864e5); }
   var dias=Math.max(1,Math.round((hoje-d0)/864e5)+1), porMes=dias>120, porSem=!porMes&&dias>45;
@@ -6671,6 +6713,7 @@ function r2pRelSalvar(){ try{ localStorage.setItem('r2p_rel',JSON.stringify({sec
 function r2pRelPerTexto(){
   var D=R2P.dados, MES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'], d=new Date();
   if(R2P.f.per==='mes') return MES[d.getMonth()]+' de '+d.getFullYear();
+  if(R2P.f.per==='mespassado'){ var a=new Date(d.getFullYear(),d.getMonth()-1,1); return MES[a.getMonth()]+' de '+a.getFullYear(); }
   if(R2P.f.per==='ano') return 'ano de '+d.getFullYear();
   if(D&&D.ini){ var p=D.ini.split('-'); return p[2]+'/'+p[1]+'/'+p[0]+' a '+d.toLocaleDateString('pt-BR'); }
   return 'todo o período';
@@ -6696,10 +6739,10 @@ function r2pDrvGuarda(slug,j){ if(j.mes) R2P.drv.cache[slug+'|'+j.mes]=j.locais|
 function r2pDrvFim(){ R2P.drv.pend--; if(R2P.drv.pend<=0&&R2P.aba==='relatorio'&&R2P.view==='dashboard') r2pRenderDash(); }
 function r2pDrvCarregar(){
   if(!window.R2_DRIVE_URL||String(R2_DRIVE_URL).indexOf('https://')!==0||!R2P.dados) return;
-  var iniM=R2P.dados.ini?String(R2P.dados.ini).slice(0,7):'';
+  var iniM=R2P.dados.ini?String(R2P.dados.ini).slice(0,7):'', fimM=R2P.dados.fim?String(R2P.dados.fim).slice(0,7):'';
   r2pDrvHoteis().forEach(function(h){
     var pegaMeses=function(meses){
-      meses.filter(function(m){return !iniM||m.slice(0,7)>=iniM;}).forEach(function(m){
+      meses.filter(function(m){return (!iniM||m.slice(0,7)>=iniM)&&(!fimM||m.slice(0,7)<fimM);}).forEach(function(m){
         var k=h.slug+'|'+m; if(R2P.drv.cache[k]!==undefined) return;
         R2P.drv.cache[k]=null; R2P.drv.pend++;
         r2pDrvPost(h.nome,m).then(function(j){ r2pDrvGuarda(h.slug,j); }).catch(function(e){ delete R2P.drv.cache[k]; R2P.drv.erro=e.message; }).then(r2pDrvFim);
