@@ -488,7 +488,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-12-01.1';
+var R2_VERSAO = '2026-12-01.2';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -6456,6 +6456,7 @@ function r2pMais(){
   var it=[
     ['palavras','ti-temperature','Termômetro de palavras','O que mais aparece nos chamados'],
     ['banco','ti-database','Banco de dados','Espaço usado e limpeza'],
+    ['aparelhos','ti-device-mobile','Aparelhos','Celulares que recebem alertas'],
     ['relatorio','ti-report','Relatório PDF','Montar relatório da regional']
   ].map(function(a){return '<button onclick="r2pMaisFechar();r2pSetAba(\''+a[0]+'\');window.scrollTo(0,0)"'+(R2P.aba===a[0]?' class="on"':'')+'><i class="ti '+a[1]+'"></i><div><b>'+a[2]+'</b><span>'+a[3]+'</span></div></button>';}).join('')+
   '<div class="r2p-sh-sep"></div>'+
@@ -6501,9 +6502,9 @@ function r2pRenderDash(){
     '<button class="r2p-btn sm r2p-btn-out r2p-dk" onclick="r2pAcessos()"><i class="ti ti-key"></i> Acessos</button>'+
     '<button class="r2p-btn sm r2p-btn-out r2p-dk" onclick="r2pPDF()"><i class="ti ti-file-type-pdf"></i> Baixar PDF</button>'+
     '<button class="r2p-btn sm r2p-atz" onclick="r2pCarregar()" title="Atualizar"><i class="ti ti-refresh"></i><span class="r2p-dk"> Atualizar</span></button></div>';
-  var abas=[['geral','Visão geral','ti-layout-dashboard'],['ranking','Ranking','ti-trophy'],['palavras','Termômetro de palavras','ti-temperature'],['graficos','Gráficos','ti-chart-bar'],['banco','Banco de dados','ti-database'],['relatorio','Relatório PDF','ti-report']];
+  var abas=[['geral','Visão geral','ti-layout-dashboard'],['ranking','Ranking','ti-trophy'],['palavras','Termômetro de palavras','ti-temperature'],['graficos','Gráficos','ti-chart-bar'],['banco','Banco de dados','ti-database'],['aparelhos','Aparelhos','ti-device-mobile'],['relatorio','Relatório PDF','ti-report']];
   var abasH='<div class="r2p-abas r2p-noprint">'+abas.map(function(a){return '<button class="'+(R2P.aba===a[0]?'on':'')+'" onclick="r2pSetAba(\''+a[0]+'\')"><i class="ti '+a[2]+'"></i> '+a[1]+'</button>';}).join('')+'</div>';
-  var maisAbas={palavras:1,banco:1,relatorio:1};
+  var maisAbas={palavras:1,banco:1,aparelhos:1,relatorio:1};
   var bnav='<nav class="r2p-bnav r2p-noprint">'+[['geral','Visão geral','ti-layout-dashboard'],['ranking','Ranking','ti-trophy'],['graficos','Gráficos','ti-chart-bar']].map(function(a){
       return '<button class="'+(R2P.aba===a[0]?'on':'')+'" onclick="r2pSetAba(\''+a[0]+'\');window.scrollTo(0,0)"><i class="ti '+a[2]+'"></i><span>'+a[1]+'</span></button>';}).join('')+
     '<button class="'+(maisAbas[R2P.aba]?'on':'')+'" onclick="r2pMais()"><i class="ti ti-dots"></i><span>Mais</span></button></nav>';
@@ -6512,7 +6513,7 @@ function r2pRenderDash(){
   if(R2P.erro){ el.innerHTML=cab+titulo+filtros+'<div class="r2p-card" style="border-color:#c0392b"><h3 style="color:#c0392b"><i class="ti ti-alert-triangle"></i> Não foi possível carregar</h3><div style="font-size:13px;color:#6b7770">'+r2pEsc(R2P.erro)+'</div></div>'+bnav; return; }
   if(!R2P.dados){ el.innerHTML=cab+titulo+filtros+abasH+'<div class="r2p-card"><div class="r2p-empty">Carregando indicadores...</div></div>'+bnav; return; }
   if(R2P.aba==='relatorio'){ el.innerHTML=titulo+filtros+abasH+r2pSecRelatorio()+bnav; r2pRelPosRender(); return; }
-  var sec={geral:r2pSecGeral(),ranking:r2pSecRanking(),palavras:r2pSecPalavras(),graficos:r2pSecGraficos(),banco:r2pSecBanco()};
+  var sec={geral:r2pSecGeral(),ranking:r2pSecRanking(),palavras:r2pSecPalavras(),graficos:r2pSecGraficos(),banco:r2pSecBanco(),aparelhos:r2pSecAparelhos()};
   el.innerHTML=cab+titulo+filtros+abasH+abas.filter(function(a){return a[0]!=='relatorio';}).map(function(a){return '<div class="r2p-sec'+(R2P.aba===a[0]?' on':'')+'" data-titulo="'+r2pEsc(a[1])+'">'+sec[a[0]]+'</div>';}).join('')+bnav;
 }
 
@@ -6639,6 +6640,77 @@ var R2P_LIMPEZA=[
   ['quiz_respostas','Respostas de quiz','respondidas antes de'],
   ['checklist','Marcações de checklist','do dia anterior a']
 ];
+/* ---------- aparelhos que recebem alertas ---------- */
+R2P.apar = R2P.apar || {lista:null, carregando:false, erro:''};
+function r2pAparCarregar(){
+  if(R2P.apar.carregando) return;
+  R2P.apar.carregando=true; R2P.apar.erro='';
+  r2pRpc('r2_push_aparelhos',{}).then(function(l){ R2P.apar.lista=l||[]; })
+    .catch(function(e){ R2P.apar.erro=/r2_push_aparelhos|function|404/i.test(e.message)?'A lista de aparelhos ainda não foi instalada no banco.':e.message; })
+    .then(function(){ R2P.apar.carregando=false; if(R2P.view==='dashboard'&&R2P.aba==='aparelhos') r2pRenderDash(); });
+}
+function r2pAparDesc(nav){
+  var n=String(nav||''), so=/iPhone|iPad/i.test(n)?'iPhone':/Android/i.test(n)?'Android':/Windows/i.test(n)?'Windows':/Mac OS/i.test(n)?'Mac':/Linux/i.test(n)?'Linux':'Aparelho';
+  var m=n.match(/Android [\d.]+; ([^;)]+)/), mod=m?m[1].replace(/ Build.*$/,'').trim():'';
+  if(mod==='K') mod='';
+  var br=/SamsungBrowser/i.test(n)?'Samsung Internet':/EdgA?\//i.test(n)?'Edge':/Firefox|FxiOS/i.test(n)?'Firefox':/CriOS|Chrome/i.test(n)?'Chrome':/Safari/i.test(n)?'Safari':'';
+  return {txt:so+(mod?' · '+mod:'')+(br?' · '+br:''), icone:so==='Android'||so==='iPhone'?'ti-device-mobile':'ti-device-desktop'};
+}
+function r2pAparData(v){ if(!v) return '—'; var d=new Date(v); return d.toLocaleDateString('pt-BR')+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); }
+function r2pSecAparelhos(){
+  var A=R2P.apar;
+  if(A.lista===null&&!A.erro){ if(R2P.aba==='aparelhos') r2pAparCarregar(); return '<div class="r2p-card"><div class="r2p-empty">Carregando aparelhos...</div></div>'; }
+  if(A.erro) return '<div class="r2p-card"><div class="r2p-empty">'+r2pEsc(A.erro)+'</div><div style="text-align:center;margin-top:10px"><button class="r2p-btn sm" onclick="R2P.apar.lista=null;R2P.apar.erro=\'\';r2pRenderDash()">Tentar de novo</button></div></div>';
+  var L=A.lista.filter(function(x){return !R2P.f.hotel||x.hotel===R2P.f.hotel;});
+  var at=L.filter(function(x){return x.ativo;}).length;
+  var semCel=r2pHoteisSel().filter(function(h){return !L.some(function(x){return x.hotel===h.slug&&x.ativo;});});
+  var html='<div class="r2p-card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">'+
+      '<div><h3 style="margin:0"><i class="ti ti-device-mobile"></i> Aparelhos que recebem alertas</h3>'+
+      '<div style="font-size:13px;color:#6b7770;margin-top:4px">'+at+' ativo'+(at===1?'':'s')+' · '+(L.length-at)+' desativado'+(L.length-at===1?'':'s')+'. Desativar para de mandar alertas para aquele celular, sem apagar o cadastro.</div></div>'+
+      '<button class="r2p-btn sm" onclick="R2P.apar.lista=null;r2pRenderDash()"><i class="ti ti-refresh"></i> Atualizar</button></div>'+
+    (semCel.length?'<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#FDF2E9;color:#8a4b12;font-size:13px"><i class="ti ti-alert-triangle"></i> Sem nenhum celular ativo: <b>'+semCel.map(function(h){return r2pEsc(h.nome);}).join(', ')+'</b>. Urgentes desses hotéis não vão tocar em ninguém.</div>':'')+
+    '</div>';
+  r2pHoteisSel().forEach(function(h){
+    var M=L.filter(function(x){return x.hotel===h.slug;});
+    if(!M.length) return;
+    html+='<div class="r2p-card"><h3 style="margin:0 0 10px">'+r2pEsc(h.nome)+' <small style="font-weight:500;color:#6b7770">'+M.filter(function(x){return x.ativo;}).length+' de '+M.length+' ativos</small></h3>'+
+      '<div style="overflow-x:auto"><table class="r2p-tab" style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;color:#6b7770"><th style="padding:6px 8px">Usuário</th><th style="padding:6px 8px">Aparelho</th><th style="padding:6px 8px">Tipo</th><th style="padding:6px 8px">Cadastro</th><th style="padding:6px 8px">Situação</th><th></th></tr></thead><tbody>'+
+      M.map(function(x){var d=r2pAparDesc(x.navegador), i=R2P.apar.lista.indexOf(x);
+        return '<tr style="border-top:1px solid #E6ECE8'+(x.ativo?'':';opacity:.6')+'">'+
+          '<td style="padding:8px"><b>'+r2pEsc(x.usuario||'—')+'</b></td>'+
+          '<td style="padding:8px"><i class="ti '+d.icone+'"></i> '+r2pEsc(d.txt)+'</td>'+
+          '<td style="padding:8px">'+(x.tipo==='app'?'App Prumo':'Site (PWA)')+'</td>'+
+          '<td style="padding:8px;white-space:nowrap">'+r2pAparData(x.atualizado_em||x.criado_em)+'</td>'+
+          '<td style="padding:8px;white-space:nowrap">'+(x.ativo?'<span style="color:#2D6A4F;font-weight:600"><i class="ti ti-bell-ringing"></i> Ativo</span>':'<span style="color:#8a4b12;font-weight:600"><i class="ti ti-bell-off"></i> Desativado</span>'+(x.desativado_por?'<div style="font-size:11px;color:#6b7770">por '+r2pEsc(x.desativado_por)+' em '+r2pAparData(x.desativado_em)+'</div>':''))+'</td>'+
+          '<td style="padding:8px;text-align:right;white-space:nowrap">'+
+            '<button class="r2p-btn sm" style="background:'+(x.ativo?'#EEF2EF;color:#1B4332':'#2D6A4F;color:#fff')+'" onclick="r2pAparAtivar('+i+','+(!x.ativo)+')">'+(x.ativo?'Desativar':'Ativar')+'</button> '+
+            (x.ativo?'<button class="r2p-btn sm" style="background:#EEF2EF;color:#1B4332" onclick="r2pAparTeste('+i+')" title="Envia um alerta de teste para os celulares ativos deste usuário"><i class="ti ti-send"></i> Teste</button> ':'')+
+            '<button class="r2p-btn sm" style="background:#fff;color:#c0392b;border:1px solid #f0c9c4" onclick="r2pAparExcluir('+i+')" title="Remover cadastro"><i class="ti ti-trash"></i></button>'+
+          '</td></tr>';}).join('')+
+      '</tbody></table></div></div>';
+  });
+  if(!L.length) html+='<div class="r2p-card"><div class="r2p-empty">Nenhum celular cadastrado'+(R2P.f.hotel?' neste hotel':'')+'. O cadastro é feito no app do hotel, em Mais &gt; Alerta de urgentes.</div></div>';
+  return html;
+}
+async function r2pAparAtivar(i,ativo){
+  var x=R2P.apar.lista[i]; if(!x) return;
+  if(!ativo&&!confirm('Desativar os alertas no aparelho de '+(x.usuario||'usuário')+'? Ele para de tocar com chamados urgentes até ser ativado de novo.')) return;
+  try{ var r=await r2pRpc('r2_push_ativar',{p_id:x.id,p_ativo:ativo}); if(r&&r.ok===false) throw new Error(r.erro||'falhou');
+    R2P.apar.lista=null; r2pRenderDash(); }
+  catch(e){ alert('Não foi possível: '+e.message); }
+}
+async function r2pAparTeste(i){
+  var x=R2P.apar.lista[i]; if(!x) return;
+  try{ var r=await r2pRpc('r2_push_teste_usuario',{p_hotel:x.hotel,p_usuario_id:x.usuario_id});
+    alert(r&&r.ok?'Teste enviado para '+r.celulares+' aparelho(s) de '+(x.usuario||'usuário')+'. Confira se tocou.':'Nenhum aparelho ativo para esse usuário.'); }
+  catch(e){ alert('Não foi possível enviar: '+e.message); }
+}
+async function r2pAparExcluir(i){
+  var x=R2P.apar.lista[i]; if(!x) return;
+  if(!confirm('Remover o cadastro deste aparelho de '+(x.usuario||'usuário')+'? Para voltar a receber, a pessoa precisa ativar o alerta de novo no celular. Isso não pode ser desfeito.')) return;
+  try{ await r2pRpc('r2_push_excluir',{p_id:x.id}); R2P.apar.lista=null; r2pRenderDash(); }
+  catch(e){ alert('Não foi possível remover: '+e.message); }
+}
 function r2pSecBanco(){
   var d=new Date(); d.setFullYear(d.getFullYear()-1);
   var def=d.toISOString().slice(0,10);
