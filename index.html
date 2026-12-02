@@ -513,7 +513,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-12-02.2';
+var R2_VERSAO = '2026-12-02.3';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -5579,6 +5579,7 @@ function r2TemaEscuroAgora(){
   var t=r2Tema();
   if(t==='escuro') return true;
   if(t==='claro') return false;
+  if(window.PrumoApp) return false; // dentro do app Prumo o automatico fica claro (o escuro so se a pessoa escolher)
   try{ return window.matchMedia('(prefers-color-scheme: dark)').matches; }catch(e){ return false; }
 }
 function r2TemaAplicar(){
