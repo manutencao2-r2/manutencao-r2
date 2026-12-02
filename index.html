@@ -513,7 +513,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-12-02.1';
+var R2_VERSAO = '2026-12-02.2';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -6365,8 +6365,8 @@ function r2PortalInit(){
   // dentro do app Prumo com um hotel escolhido: abre direto o sistema do hotel (sem a barra da regional nem o Dashboard)
   try{
     var hs=(location.hash||'').replace('#','');
-    if(window.PrumoApp&&hs&&R2_HOTEIS.some(function(h){return h.slug===hs;})){
-      location.replace(typeof r2EnderecoHotel==='function'?r2EnderecoHotel(hs):'./index.html?hotel='+encodeURIComponent(hs));
+    if(window.PrumoApp&&window.top===window&&hs&&R2_HOTEIS.some(function(h){return h.slug===hs;})){
+      location.replace('./index.html?hotel='+encodeURIComponent(hs)); // sem a moldura do endereco proprio: o app ja e a moldura
       return;
     }
   }catch(e){}
