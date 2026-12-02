@@ -383,6 +383,9 @@ body.campo-on{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .cp-apts .btn.sm{padding:6px 10px}
 .cp-apts select,.cp-apts input{font-size:16px}
 
+/* janelas no celular: altura pela tela de verdade (no app Prumo o 'vh' do WebView pode vir errado e espremer a janela) */
+body.campo-on .modal{max-height:calc(100% - 40px)!important}
+
 .prev-seg{display:inline-flex;background:#F2F5F2;border-radius:10px;padding:3px;margin-bottom:12px}
 .prev-seg button{border:none;background:none;padding:7px 14px;border-radius:8px;font-weight:600;color:#1B4332;cursor:pointer}
 .prev-seg button.on{background:#1B4332;color:#fff}
@@ -513,7 +516,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-12-02.3';
+var R2_VERSAO = '2026-12-02.4';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -5599,6 +5602,7 @@ function r2TemaCiclar(){
   css.textContent=
     'html.r2-noite{filter:invert(.9) hue-rotate(180deg);background:#fff}'+
     'html.r2-noite img,html.r2-noite video,html.r2-noite canvas,html.r2-noite iframe,html.r2-noite .kc-fotos a,html.r2-noite [style*="background-image"]{filter:invert(1) hue-rotate(180deg)}'+
+    '.modal{max-height:100%!important}'+ // a janela usa a altura real da tela (o fundo ja tem a altura certa)
     'html.r2-noite .modal-bg{background:rgba(255,255,255,.55)}'+
     // faixas verde-escuras da marca continuam escuras (desfaz a inversao nelas)
     'html.r2-noite #login-screen,html.r2-noite .sidebar,html.r2-noite .cp-hero,html.r2-noite .cp-cta,html.r2-noite .cp-ab.pri,html.r2-noite .cp-av,html.r2-noite .cp-seg button.on,html.r2-noite .cp-toast,html.r2-noite .cp-feito{filter:invert(1) hue-rotate(180deg)}'+
