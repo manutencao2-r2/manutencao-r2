@@ -488,7 +488,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-12-01.2';
+var R2_VERSAO = '2026-12-01.3';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -5448,6 +5448,50 @@ async function r2PushDiagnostico(){
      {l:'Teste pelo servidor',c:'',f:function(){closeModal();r2PushTeste();}}]);
 }
 
+/* ---------- App Prumo (Android): alertas pelo Firebase, enviados pela central Prumo ---------- */
+function r2NoApp(){ try{ return !!(window.PrumoApp&&typeof PrumoApp.tokenFcm==='function'); }catch(e){ return false; } }
+async function r2AppToken(){
+  for(var i=0;i<20;i++){ var t=''; try{ t=PrumoApp.tokenFcm()||''; }catch(e){} if(t) return t; await new Promise(function(r){setTimeout(r,500);}); }
+  return '';
+}
+(function(){
+  if(!r2NoApp()) return;
+  var ativarWeb=r2PushAtivar, desativarWeb=r2PushDesativar, statusWeb=r2PushStatus;
+  r2PushStatus=function(){
+    try{ if(!PrumoApp.alertasLiberados()) return 'bloqueado'; }catch(e){}
+    try{ if(localStorage.getItem(R2K('push_on'))==='1') return 'ativo'; }catch(e){}
+    return 'inativo';
+  };
+  r2PushAtivar=async function(silencioso){
+    if(R2PUSH.ocupado) return false; R2PUSH.ocupado=true;
+    try{
+      var tok=await r2AppToken();
+      if(!tok) throw new Error('o celular ainda não recebeu o código do Google. Confira a internet e tente de novo em 1 minuto');
+      var r=await r2Rpc('r2_push_salvar',{p_endpoint:'fcm:'+tok,p_p256dh:null,p_auth:null,p_navegador:String(navigator.userAgent).slice(0,190)});
+      if(!r||!r.ok) throw new Error((r&&r.erro)||'falha ao salvar');
+      try{ localStorage.setItem(R2K('push_on'),'1'); localStorage.setItem(R2K('push_tok'),tok); }catch(e){}
+      var lib=true; try{ lib=PrumoApp.alertasLiberados(); }catch(e){}
+      if(!lib&&!silencioso){ alert('Celular cadastrado, mas as notificações do app estão bloqueadas. Vou abrir a tela de Alertas do app para liberar.'); try{PrumoApp.abrirAlertas();}catch(e){} }
+      return true;
+    }catch(e){
+      console.warn('Push app',e);
+      if(!silencioso) alert('Não foi possível ativar os alertas: '+(e&&e.message||e));
+      return false;
+    }finally{ R2PUSH.ocupado=false; if(window.CAMPO&&CAMPO.on){ try{campoRender();}catch(e){} } }
+  };
+  r2PushDesativar=async function(){
+    var tok=''; try{ localStorage.setItem(R2K('push_on'),'0'); tok=localStorage.getItem(R2K('push_tok'))||''; }catch(e){}
+    if(!tok){ try{ tok=PrumoApp.tokenFcm()||''; }catch(e){} }
+    if(tok){ try{ await r2Rpc('r2_push_remover',{p_endpoint:'fcm:'+tok}); }catch(e){} }
+  };
+  r2PushDiagnostico=function(){ try{ PrumoApp.abrirAlertas(); }catch(e){ alert('Abra o menu do app Prumo > Alertas.'); } };
+  // ao entrar: cadastra/renova este celular sem perguntar (token do Google pode mudar)
+  var feito=false, t=setInterval(function(){
+    if(feito||!ST.user||!ST.data) return; feito=true; clearInterval(t);
+    if(r2AlertaLigado()) r2PushAtivar(true);
+  },1500);
+})();
+
 /* ===== R2 - funcoes adicionais ===== */
 function r2OrdenarAptos(l){
   var vistos={};
@@ -6657,6 +6701,58 @@ function r2pAparDesc(nav){
   return {txt:so+(mod?' · '+mod:'')+(br?' · '+br:''), icone:so==='Android'||so==='iPhone'?'ti-device-mobile':'ti-device-desktop'};
 }
 function r2pAparData(v){ if(!v) return '—'; var d=new Date(v); return d.toLocaleDateString('pt-BR')+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); }
+/* ---------- cartela de codigos do app Prumo (compartilhado Console/Dashboard) ---------- */
+function prumoQrLib(){return window.qrcode?Promise.resolve():new Promise(function(ok,er){var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';s.onload=ok;s.onerror=function(){er(new Error('Não foi possível carregar o gerador de QR.'));};document.head.appendChild(s);});}
+function prumoQrSvg(txt){var q=qrcode(0,'M');q.addData(txt);q.make();return q.createSvgTag({cellSize:4,margin:2,scalable:true});}
+function prumoNumFmt(n){n=String(n||'');return n.length===6?n.slice(0,3)+' '+n.slice(3):n;}
+function prumoCartelaHtml(c){
+  var e=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(x){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x];});};
+  var H=(c.hoteis||[]).filter(function(h){return h.numero;});
+  return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Códigos do app Prumo - '+e(c.nome)+'</title>'+
+  '<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">'+
+  '<style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Inter,Arial,sans-serif;color:#0b0b10;margin:0;font-size:11pt}'+
+  'h1,.n{font-family:"Space Grotesk",Arial,sans-serif}.top{display:flex;gap:18px;align-items:center;border-bottom:3px solid #1FCB86;padding-bottom:12px;margin-bottom:14px}'+
+  '.top h1{font-size:18pt;margin:0 0 4px}.top p{margin:0;color:#4A5568;font-size:10pt;max-width:120mm}.rq{width:34mm;flex:none}.rq svg,.q svg{width:100%;height:auto;display:block}'+
+  '.rn{font-size:9pt;color:#4A5568;margin-top:6px}.rn b{font-family:"Space Grotesk";font-size:16pt;color:#0b0b10;display:block}'+
+  '.g{display:grid;grid-template-columns:repeat(3,1fr);gap:6mm}.c{border:1px dashed #999;border-radius:4mm;padding:5mm;text-align:center;break-inside:avoid}'+
+  '.q{width:42mm;margin:0 auto 3mm}.c h3{font-size:11pt;margin:0}.l{font-size:8.5pt;color:#4A5568;margin:2mm 0 0}.n{font-size:22pt;letter-spacing:.04em;margin:0;white-space:nowrap}'+
+  '.c small{display:block;font-size:8pt;color:#4A5568;margin-top:2mm}</style></head><body>'+
+  '<div class="top"><div style="flex:1"><h1>App Prumo · '+e(c.nome)+'</h1><p>Instale o app Prumo, toque em <b>Ler QR Code</b> e aponte para o cartão do seu hotel. Sem câmera, digite os 6 números. Depois entre com seu login normal do sistema.</p></div>'+
+  (c.numero?'<div style="text-align:center"><div class="rq">'+prumoQrSvg('PRUMO:'+c.numero)+'</div><div class="rn">Rede (escolher hotel)<b>'+prumoNumFmt(c.numero)+'</b></div></div>':'')+'</div>'+
+  '<div class="g">'+H.map(function(h){return '<div class="c"><div class="q">'+prumoQrSvg('PRUMO:'+h.numero)+'</div><h3>'+e(h.nome)+'</h3><p class="l">Código do app</p><p class="n">'+prumoNumFmt(h.numero)+'</p><small>Recorte e cole na manutenção</small></div>';}).join('')+'</div>'+
+  '<script>window.onload=function(){setTimeout(function(){window.print();},500);};<\/script></body></html>';
+}
+async function prumoCartelaImprimir(c){
+  var w=window.open('','_blank');if(!w)throw new Error('Libere pop-ups para imprimir.');
+  w.document.write('<p style="font-family:sans-serif">Gerando cartela...</p>');
+  try{await prumoQrLib();}catch(err){w.close();throw err;}
+  w.document.open();w.document.write(prumoCartelaHtml(c));w.document.close();
+}
+
+/* codigos do app Prumo (vem da central Prumo; numeros so indicam o endereco, login continua obrigatorio) */
+var R2P_PRUMO={url:'https://aeviragcoynacgclgzzi.supabase.co',key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFldmlyYWdjb3luYWNnY2xnenppIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NTI3MzQsImV4cCI6MjExMTUyODczNH0.gdeiNdvkGFdOIbsFHfyAjFOak16AtdpVaNoi1FZdYJE',rede:'LAGHETTO-R2'};
+async function r2pAppCodigos(){
+  var b=document.getElementById('r2p-appc-b');if(b)b.disabled=true;
+  try{var r=await fetch(R2P_PRUMO.url+'/rest/v1/rpc/prumo_app_cartela',{method:'POST',headers:{apikey:R2P_PRUMO.key,Authorization:'Bearer '+R2P_PRUMO.key,'Content-Type':'application/json'},body:JSON.stringify({p_codigo:R2P_PRUMO.rede})});
+    var j=await r.json();if(!r.ok||!j||!j.ok)throw new Error((j&&(j.erro||j.message))||'Falha ao buscar os códigos');
+    R2P.appc=j;r2pRenderDash();}
+  catch(e){alert('Não foi possível buscar os códigos do app: '+e.message);if(b)b.disabled=false;}
+}
+function r2pAppCartela(){var c=R2P.appc;if(!c)return;
+  var f=R2P.f.hotel?Object.assign({},c,{hoteis:c.hoteis.filter(function(h){return h.slug===R2P.f.hotel;}),numero:null}):c;
+  prumoCartelaImprimir(f).catch(function(e){alert(e.message);});}
+function r2pSecAppCodigos(){
+  var c=R2P.appc;
+  var h='<div class="r2p-card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">'+
+    '<div><h3 style="margin:0"><i class="ti ti-qrcode"></i> Códigos do app Prumo</h3>'+
+    '<div style="font-size:13px;color:#6b7770;margin-top:4px">No celular novo: instalar o app Prumo, ler o QR do hotel ou digitar os 6 números, e entrar com o login normal.</div></div>'+
+    (c?'<button class="r2p-btn sm" onclick="r2pAppCartela()"><i class="ti ti-printer"></i> Imprimir cartela</button>':'<button class="r2p-btn sm" id="r2p-appc-b" onclick="r2pAppCodigos()"><i class="ti ti-qrcode"></i> Ver códigos</button>')+'</div>';
+  if(c){var H=c.hoteis.filter(function(x){return !R2P.f.hotel||x.slug===R2P.f.hotel;});
+    h+='<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px">'+
+      (!R2P.f.hotel&&c.numero?'<div style="border:1px solid #E6ECE8;border-radius:10px;padding:8px 12px"><div style="font-size:12px;color:#6b7770">Rede (escolhe o hotel)</div><b style="font-size:20px;letter-spacing:.03em">'+prumoNumFmt(c.numero)+'</b></div>':'')+
+      H.map(function(x){return '<div style="border:1px solid #E6ECE8;border-radius:10px;padding:8px 12px"><div style="font-size:12px;color:#6b7770">'+r2pEsc(x.nome)+'</div><b style="font-size:20px;letter-spacing:.03em">'+prumoNumFmt(x.numero)+'</b></div>';}).join('')+'</div>';}
+  return h+'</div>';
+}
 function r2pSecAparelhos(){
   var A=R2P.apar;
   if(A.lista===null&&!A.erro){ if(R2P.aba==='aparelhos') r2pAparCarregar(); return '<div class="r2p-card"><div class="r2p-empty">Carregando aparelhos...</div></div>'; }
@@ -6664,7 +6760,7 @@ function r2pSecAparelhos(){
   var L=A.lista.filter(function(x){return !R2P.f.hotel||x.hotel===R2P.f.hotel;});
   var at=L.filter(function(x){return x.ativo;}).length;
   var semCel=r2pHoteisSel().filter(function(h){return !L.some(function(x){return x.hotel===h.slug&&x.ativo;});});
-  var html='<div class="r2p-card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">'+
+  var html=r2pSecAppCodigos()+'<div class="r2p-card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">'+
       '<div><h3 style="margin:0"><i class="ti ti-device-mobile"></i> Aparelhos que recebem alertas</h3>'+
       '<div style="font-size:13px;color:#6b7770;margin-top:4px">'+at+' ativo'+(at===1?'':'s')+' · '+(L.length-at)+' desativado'+(L.length-at===1?'':'s')+'. Desativar para de mandar alertas para aquele celular, sem apagar o cadastro.</div></div>'+
       '<button class="r2p-btn sm" onclick="R2P.apar.lista=null;r2pRenderDash()"><i class="ti ti-refresh"></i> Atualizar</button></div>'+
