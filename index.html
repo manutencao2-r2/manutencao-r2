@@ -516,7 +516,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-12-02.4';
+var R2_VERSAO = '2026-12-03.1';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -6061,6 +6061,7 @@ body.r2-portal-mode #r2p{display:block}
 
 /* ---- Menu inicial em quadrados (mesmo padrao do ERPPA) ---- */
 .r2p-left{display:flex;align-items:center;gap:14px;min-width:0}
+.r2p-appg{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin-top:16px}.r2p-appc{border:1px solid #E2E8F0;border-radius:12px;padding:14px;text-align:center;background:#fff;display:flex;flex-direction:column;align-items:center;gap:4px}.r2p-appc.rede{border-color:#2D6A4F;box-shadow:inset 0 0 0 1px #2D6A4F}.r2p-appc .q{width:132px;height:132px}.r2p-appc .q svg{width:100%;height:100%;display:block}.r2p-appc .t{font-weight:600;font-size:14px;margin-top:6px}.r2p-appc .s{font-size:11.5px;color:#4A5568;min-height:28px}.r2p-appc .n{font-size:24px;font-weight:700;letter-spacing:.04em;margin:2px 0 6px}html.r2-noite .r2p-appc .q{filter:invert(1) hue-rotate(180deg)}
 .r2p-nav{display:flex;align-items:center;gap:12px;min-width:0}
 .r2p-voltar{display:flex;align-items:center;gap:8px;flex-shrink:0;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.18);color:#fff;padding:0 16px;height:36px;border-radius:8px;font:700 13.5px 'DM Sans',sans-serif;cursor:pointer}
 .r2p-voltar:hover{background:rgba(255,255,255,.22)}
@@ -6715,6 +6716,7 @@ function r2pMais(){
     ['palavras','ti-temperature','Termômetro de palavras','O que mais aparece nos chamados'],
     ['banco','ti-database','Banco de dados','Espaço usado e limpeza'],
     ['aparelhos','ti-device-mobile','Aparelhos','Celulares que recebem alertas'],
+    ['app','ti-qrcode','App Prumo','Códigos e QR de cada hotel'],
     ['relatorio','ti-report','Relatório PDF','Montar relatório da regional']
   ].map(function(a){return '<button onclick="r2pMaisFechar();r2pSetAba(\''+a[0]+'\');window.scrollTo(0,0)"'+(R2P.aba===a[0]?' class="on"':'')+'><i class="ti '+a[1]+'"></i><div><b>'+a[2]+'</b><span>'+a[3]+'</span></div></button>';}).join('')+
   '<div class="r2p-sh-sep"></div>'+
@@ -6760,9 +6762,9 @@ function r2pRenderDash(){
     '<button class="r2p-btn sm r2p-btn-out r2p-dk" onclick="r2pAcessos()"><i class="ti ti-key"></i> Acessos</button>'+
     '<button class="r2p-btn sm r2p-btn-out r2p-dk" onclick="r2pPDF()"><i class="ti ti-file-type-pdf"></i> Baixar PDF</button>'+
     '<button class="r2p-btn sm r2p-atz" onclick="r2pCarregar()" title="Atualizar"><i class="ti ti-refresh"></i><span class="r2p-dk"> Atualizar</span></button></div>';
-  var abas=[['geral','Visão geral','ti-layout-dashboard'],['ranking','Ranking','ti-trophy'],['palavras','Termômetro de palavras','ti-temperature'],['graficos','Gráficos','ti-chart-bar'],['banco','Banco de dados','ti-database'],['aparelhos','Aparelhos','ti-device-mobile'],['relatorio','Relatório PDF','ti-report']];
+  var abas=[['geral','Visão geral','ti-layout-dashboard'],['ranking','Ranking','ti-trophy'],['palavras','Termômetro de palavras','ti-temperature'],['graficos','Gráficos','ti-chart-bar'],['banco','Banco de dados','ti-database'],['aparelhos','Aparelhos','ti-device-mobile'],['app','App Prumo','ti-qrcode'],['relatorio','Relatório PDF','ti-report']];
   var abasH='<div class="r2p-abas r2p-noprint">'+abas.map(function(a){return '<button class="'+(R2P.aba===a[0]?'on':'')+'" onclick="r2pSetAba(\''+a[0]+'\')"><i class="ti '+a[2]+'"></i> '+a[1]+'</button>';}).join('')+'</div>';
-  var maisAbas={palavras:1,banco:1,aparelhos:1,relatorio:1};
+  var maisAbas={palavras:1,banco:1,aparelhos:1,app:1,relatorio:1};
   var bnav='<nav class="r2p-bnav r2p-noprint">'+[['geral','Visão geral','ti-layout-dashboard'],['ranking','Ranking','ti-trophy'],['graficos','Gráficos','ti-chart-bar']].map(function(a){
       return '<button class="'+(R2P.aba===a[0]?'on':'')+'" onclick="r2pSetAba(\''+a[0]+'\');window.scrollTo(0,0)"><i class="ti '+a[2]+'"></i><span>'+a[1]+'</span></button>';}).join('')+
     '<button class="'+(maisAbas[R2P.aba]?'on':'')+'" onclick="r2pMais()"><i class="ti ti-dots"></i><span>Mais</span></button></nav>';
@@ -6771,7 +6773,7 @@ function r2pRenderDash(){
   if(R2P.erro){ el.innerHTML=cab+titulo+filtros+'<div class="r2p-card" style="border-color:#c0392b"><h3 style="color:#c0392b"><i class="ti ti-alert-triangle"></i> Não foi possível carregar</h3><div style="font-size:13px;color:#6b7770">'+r2pEsc(R2P.erro)+'</div></div>'+bnav; return; }
   if(!R2P.dados){ el.innerHTML=cab+titulo+filtros+abasH+'<div class="r2p-card"><div class="r2p-empty">Carregando indicadores...</div></div>'+bnav; return; }
   if(R2P.aba==='relatorio'){ el.innerHTML=titulo+filtros+abasH+r2pSecRelatorio()+bnav; r2pRelPosRender(); return; }
-  var sec={geral:r2pSecGeral(),ranking:r2pSecRanking(),palavras:r2pSecPalavras(),graficos:r2pSecGraficos(),banco:r2pSecBanco(),aparelhos:r2pSecAparelhos()};
+  var sec={geral:r2pSecGeral(),ranking:r2pSecRanking(),palavras:r2pSecPalavras(),graficos:r2pSecGraficos(),banco:r2pSecBanco(),aparelhos:r2pSecAparelhos(),app:r2pSecApp()};
   el.innerHTML=cab+titulo+filtros+abasH+abas.filter(function(a){return a[0]!=='relatorio';}).map(function(a){return '<div class="r2p-sec'+(R2P.aba===a[0]?' on':'')+'" data-titulo="'+r2pEsc(a[1])+'">'+sec[a[0]]+'</div>';}).join('')+bnav;
 }
 
@@ -6967,6 +6969,43 @@ function r2pSecAppCodigos(){
       H.map(function(x){return '<div style="border:1px solid #E6ECE8;border-radius:10px;padding:8px 12px"><div style="font-size:12px;color:#6b7770">'+r2pEsc(x.nome)+'</div><b style="font-size:20px;letter-spacing:.03em">'+prumoNumFmt(x.numero)+'</b></div>';}).join('')+'</div>';}
   return h+'</div>';
 }
+
+/* ---------- aba App Prumo: codigos e QR sempre a mao ---------- */
+var R2P_APPC_EST={carregando:false,erro:''};
+async function r2pAppCarregar(){
+  if(R2P_APPC_EST.carregando||R2P.appc) return;
+  R2P_APPC_EST.carregando=true; R2P_APPC_EST.erro='';
+  try{
+    var r=await fetch(R2P_PRUMO.url+'/rest/v1/rpc/prumo_app_cartela',{method:'POST',headers:{apikey:R2P_PRUMO.key,Authorization:'Bearer '+R2P_PRUMO.key,'Content-Type':'application/json'},body:JSON.stringify({p_codigo:R2P_PRUMO.rede})});
+    var j=await r.json(); if(!r.ok||!j||!j.ok) throw new Error((j&&(j.erro||j.message))||'Falha ao buscar os códigos');
+    try{ await prumoQrLib(); }catch(e){}
+    R2P.appc=j;
+  }catch(e){ R2P_APPC_EST.erro=e.message; }
+  R2P_APPC_EST.carregando=false;
+  if(R2P.view==='dashboard') r2pRenderDash();
+}
+function r2pAppQr(n){ try{ return window.qrcode?prumoQrSvg('PRUMO:'+n):''; }catch(e){ return ''; } }
+function r2pAppCopiar(n,b){ try{ navigator.clipboard.writeText(n); b.innerHTML='<i class="ti ti-check"></i> Copiado'; setTimeout(function(){b.innerHTML='<i class="ti ti-copy"></i> Copiar';},1500);}catch(e){} }
+function r2pSecApp(){
+  var c=R2P.appc;
+  if(!c){ r2pAppCarregar();
+    return '<div class="r2p-card"><div class="r2p-empty">'+(R2P_APPC_EST.erro?'Não foi possível buscar os códigos: '+r2pEsc(R2P_APPC_EST.erro)+' <button class="r2p-btn sm" onclick="R2P_APPC_EST.erro=\'\';r2pAppCarregar()">Tentar de novo</button>':'Buscando os códigos do app...')+'</div></div>'; }
+  var H=c.hoteis.filter(function(x){return x.numero&&(!R2P.f.hotel||x.slug===R2P.f.hotel);});
+  var cartao=function(tit,sub,n,destaque){
+    return '<div class="r2p-appc'+(destaque?' rede':'')+'"><div class="q">'+r2pAppQr(n)+'</div>'+
+      '<div class="t">'+r2pEsc(tit)+'</div><div class="s">'+r2pEsc(sub)+'</div>'+
+      '<div class="n">'+prumoNumFmt(n)+'</div>'+
+      '<button class="r2p-btn sm r2p-btn-out" onclick="r2pAppCopiar(\''+n+'\',this)"><i class="ti ti-copy"></i> Copiar</button></div>';
+  };
+  return '<div class="r2p-card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">'+
+    '<div><h3 style="margin:0"><i class="ti ti-qrcode"></i> Códigos do app Prumo</h3>'+
+    '<div style="font-size:13px;color:#4A5568;margin-top:4px;max-width:640px">No celular: instalar o app Prumo, tocar em Ler QR Code (ou digitar os 6 números) e entrar com o login normal do hotel. O código só indica o endereço; sem usuário e senha ninguém entra.</div></div>'+
+    '<button class="r2p-btn sm" onclick="r2pAppCartela()"><i class="ti ti-printer"></i> Imprimir cartela</button></div>'+
+    '<div class="r2p-appg">'+
+      (!R2P.f.hotel&&c.numero?cartao('Rede · '+c.nome,'Escolhe o hotel · só para pessoas de alta confiança',c.numero,true):'')+
+      H.map(function(x){return cartao(x.nome,'Abre direto este hotel',x.numero,false);}).join('')+
+    '</div></div>';
+}
 function r2pSecAparelhos(){
   var A=R2P.apar;
   if(A.lista===null&&!A.erro){ if(R2P.aba==='aparelhos') r2pAparCarregar(); return '<div class="r2p-card"><div class="r2p-empty">Carregando aparelhos...</div></div>'; }
@@ -6974,7 +7013,7 @@ function r2pSecAparelhos(){
   var L=A.lista.filter(function(x){return !R2P.f.hotel||x.hotel===R2P.f.hotel;});
   var at=L.filter(function(x){return x.ativo;}).length;
   var semCel=r2pHoteisSel().filter(function(h){return !L.some(function(x){return x.hotel===h.slug&&x.ativo;});});
-  var html=r2pSecAppCodigos()+'<div class="r2p-card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">'+
+  var html='<div class="r2p-card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">'+
       '<div><h3 style="margin:0"><i class="ti ti-device-mobile"></i> Aparelhos que recebem alertas</h3>'+
       '<div style="font-size:13px;color:#6b7770;margin-top:4px">'+at+' ativo'+(at===1?'':'s')+' · '+(L.length-at)+' desativado'+(L.length-at===1?'':'s')+'. Desativar para de mandar alertas para aquele celular, sem apagar o cadastro.</div></div>'+
       '<button class="r2p-btn sm" onclick="R2P.apar.lista=null;r2pRenderDash()"><i class="ti ti-refresh"></i> Atualizar</button></div>'+
