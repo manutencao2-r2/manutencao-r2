@@ -522,7 +522,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-12-03.2';
+var R2_VERSAO = '2026-12-04.1';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -6377,7 +6377,8 @@ function r2PortalInit(){
   // dentro do app Prumo com um hotel escolhido: abre direto o sistema do hotel (sem a barra da regional nem o Prumo Controle)
   try{
     var hs=(location.hash||'').replace('#','');
-    if(window.PrumoApp&&window.top===window&&!hs){ try{ localStorage.setItem('r2_app_rede','1'); }catch(e){} }
+    // app Prumo: sem hotel no endereco = entrou com o codigo da rede (Prumo Controle); com hotel = codigo de um hotel
+    if(window.PrumoApp&&window.top===window){ try{ if(!hs) localStorage.setItem('r2_app_rede','1'); else localStorage.removeItem('r2_app_rede'); }catch(e){} }
     if(window.PrumoApp&&window.top===window&&hs&&R2_HOTEIS.some(function(h){return h.slug===hs;})){
       location.replace('./index.html?hotel='+encodeURIComponent(hs)); // sem a moldura do endereco proprio: o app ja e a moldura
       return;
