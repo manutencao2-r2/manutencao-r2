@@ -1,7 +1,7 @@
 {
  "id": "r2-dashboard",
- "name": "Dashboard Manutenção R2 Laghetto",
- "short_name": "Dashboard R2",
+ "name": "Prumo Controle · Regional 2 Laghetto",
+ "short_name": "Prumo Controle",
  "start_url": "./dashboard.html",
  "scope": "./",
  "display": "standalone",
