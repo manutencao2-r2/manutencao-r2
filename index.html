@@ -419,6 +419,12 @@ body.campo-on .modal{max-height:calc(100% - 40px)!important}
 /* R2 */
 body.r2-portal-mode .app, body.r2-portal-mode #login-screen, body.r2-portal-mode #loading{display:none !important}
 </style>
+
+<style id="r2-nav">
+.cp-volt{display:inline-flex;align-items:center;gap:4px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);color:#fff;
+  font:700 12px/1 inherit;padding:6px 10px 6px 6px;border-radius:999px;margin-bottom:8px;cursor:pointer}
+.cp-volt i{font-size:15px}
+</style>
 </head>
 <body>
 <script>if(!(new URLSearchParams(location.search)).get('hotel'))document.body.classList.add('r2-portal-mode');</script>
@@ -429,7 +435,7 @@ body.r2-portal-mode .app, body.r2-portal-mode #login-screen, body.r2-portal-mode
         <i class="ti ti-building" style="font-size:28px;color:#fff"></i>
       </div>
       <h1 class="r2-hnome" style="font-size:18px;font-weight:700;color:#1B4332">Laghetto</h1>
-      <p style="font-size:13px;color:#6b7770;margin-top:4px">Sistema de Manutencao</p>
+      <p style="font-size:13px;color:#6b7770;margin-top:4px">Prumo Hotel</p>
     </div>
     <div style="margin-bottom:14px">
       <label style="display:block;font-size:12px;color:#6b7770;font-weight:500;margin-bottom:4px">Usuario</label>
@@ -457,7 +463,7 @@ body.r2-portal-mode .app, body.r2-portal-mode #login-screen, body.r2-portal-mode
 <div class="app">
   <div id="sb-overlay" onclick="toggleSb()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:49"></div>
   <aside id="sidebar" class="sidebar">
-    <h1><span class="r2-hnome">Laghetto</span> <small>Sistema de Manutencao</small></h1>
+    <h1><span class="r2-hnome">Laghetto</span> <small>Prumo Hotel</small></h1>
     <nav id="nav"></nav>
   </aside>
   <div class="main">
@@ -516,7 +522,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-12-03.1';
+var R2_VERSAO = '2026-12-03.2';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -3016,7 +3022,7 @@ function gerarRelatorioHTML(){
       cpm.map(function(c){return tblRow([esc(c.nome||''),esc(c.tipo||'-'),c.quantidade||1,'<span class="badge '+(c.status==='Comprado'?'concluido':'aberto')+'">'+esc(c.status)+'</span>',esc(c.solicitado_por||'-')]);}).join('')+
       '</tbody></table>':'')+
 
-    '<div class="rodape">'+esc(R2_NOME)+' &mdash; Sistema de Manutencao &mdash; '+mesNome+' &mdash; Gerado em '+geradoEm+'</div>'+
+    '<div class="rodape">'+esc(R2_NOME)+' &mdash; Prumo Hotel &mdash; '+mesNome+' &mdash; Gerado em '+geradoEm+'</div>'+
   '</body></html>';
 
   // Abrir em nova aba
@@ -4450,8 +4456,8 @@ function campoRender(){
   var tit={chamados:['Chamados','Toque em um chamado para ver e concluir'],checklist:['Checklist','Marque o que já foi verificado'],atividades:['Atividades','Registre com 1 toque'],fotos:['Enviar fotos','As fotos vão para o Drive na pasta do mês e do local'],mais:['Mais','Perfil e opções'],apts:['Apartamentos','Status, programação e projetos'],novo:['Novo chamado','Preencha e envie, mesmo sem internet']}[a];
   var acao=a==='apts'?'<button class="cp-hbtn" onclick="campoAba(\'mais\')"><i class="ti ti-arrow-left"></i> Voltar</button>':a==='chamados'?'<button class="cp-hbtn" onclick="campoAba(\'novo\')"><i class="ti ti-plus"></i> Novo</button>':a==='novo'?'<button class="cp-hbtn" onclick="campoAba(\'chamados\')"><i class="ti ti-x"></i> Cancelar</button>':'';
   var hero=a==='inicio'
-    ?'<div class="cp-hk">'+hotel+'</div><div class="cp-ht">Olá, '+esc(campoPrimeiroNome())+'</div><div class="cp-hs">Manutenção · '+esc(data)+'</div>'
-    :'<div class="cp-hk">'+hotel+'</div><div class="cp-hrow"><div class="cp-ht">'+tit[0]+'</div>'+acao+'</div>';
+    ?r2VoltarHtml()+'<div class="cp-hk">'+hotel+'</div><div class="cp-ht">Olá, '+esc(campoPrimeiroNome())+'</div><div class="cp-hs">Manutenção · '+esc(data)+'</div>'
+    :r2VoltarHtml()+'<div class="cp-hk">'+hotel+'</div><div class="cp-hrow"><div class="cp-ht">'+tit[0]+'</div>'+acao+'</div>';
   var corpo=a==='apts'?campoApts():a==='novo'?campoNovo():a==='atividades'?campoAtividades():a==='checklist'?campoChecklist():a==='mais'?campoMais():a==='fotos'?campoFotosAv():a==='chamados'?campoChamados():campoInicio();
   root.innerHTML=
     '<header class="cp-hero'+(a==='inicio'?'':' cp-hero-c')+'"><span id="campo-status" class="cp-st"></span>'+hero+'</header>'+
@@ -6368,9 +6374,10 @@ function r2pLerSessao(){
 }
 
 function r2PortalInit(){
-  // dentro do app Prumo com um hotel escolhido: abre direto o sistema do hotel (sem a barra da regional nem o Dashboard)
+  // dentro do app Prumo com um hotel escolhido: abre direto o sistema do hotel (sem a barra da regional nem o Prumo Controle)
   try{
     var hs=(location.hash||'').replace('#','');
+    if(window.PrumoApp&&window.top===window&&!hs){ try{ localStorage.setItem('r2_app_rede','1'); }catch(e){} }
     if(window.PrumoApp&&window.top===window&&hs&&R2_HOTEIS.some(function(h){return h.slug===hs;})){
       location.replace('./index.html?hotel='+encodeURIComponent(hs)); // sem a moldura do endereco proprio: o app ja e a moldura
       return;
@@ -6392,6 +6399,7 @@ function r2pIr(v, semHistorico){
   document.getElementById('r2p-homev').style.display = v==='home'?'block':'none';
   document.getElementById('r2p-dashv').style.display = v==='dashboard'?'block':'none';
   var fr=document.getElementById('r2p-frame'), ifr=document.getElementById('r2p-if');
+  if(hotel&&window.PrumoApp&&window.top===window){ location.href='./index.html?hotel='+encodeURIComponent(hotel.slug); return; }
   if(hotel){
     var alvo=location.pathname+'?hotel='+encodeURIComponent(hotel.slug);
     if(ifr.getAttribute('data-hotel')!==hotel.slug){ try{ifr.contentWindow.location.replace(alvo);}catch(e){ifr.src=alvo;} ifr.setAttribute('data-hotel',hotel.slug); }
@@ -6413,7 +6421,7 @@ function r2pIr(v, semHistorico){
 function r2pRenderNav(hotel){
   var nav=document.getElementById('r2p-nav');
   if(R2P.view==='home'){nav.innerHTML='';return;}
-  var nome=hotel?hotel.nome:'Dashboard da Regional';
+  var nome=hotel?hotel.nome:'Prumo Controle';
   nav.innerHTML='<button class="r2p-voltar" onclick="r2pIr(\'home\')" title="Voltar ao menu de hotéis">'+
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>VOLTAR</button>'+
     '<span class="r2p-atual">'+r2pEsc(nome)+'</span>'+
@@ -6437,7 +6445,7 @@ function r2pLoginModal(){
     '<div class="r2p-modal" onclick="if(event.target===this)r2pFecharModal()"><div class="box">'+
       '<div style="text-align:center;margin-bottom:20px">'+
         '<div class="r2p-mark" style="margin:0 auto 10px;width:52px;height:52px;background:#0A2A22;color:#C7F1C5">'+R2P_ICO.lock.replace(/^/,'<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">')+'</svg></div>'+
-        '<div style="font-size:17px;font-weight:700;color:#0A2A22">Gerente de Manutenção</div>'+
+        '<div style="font-size:17px;font-weight:700;color:#0A2A22">Painel da rede</div>'+
         '<div style="font-size:13px;color:#6b7770;margin-top:3px">Acesso único a todos os hotéis da R2</div>'+
       '</div>'+
       '<label>Login</label><input id="r2p-lg" autocomplete="username">'+
@@ -6721,7 +6729,7 @@ function r2pMais(){
   ].map(function(a){return '<button onclick="r2pMaisFechar();r2pSetAba(\''+a[0]+'\');window.scrollTo(0,0)"'+(R2P.aba===a[0]?' class="on"':'')+'><i class="ti '+a[1]+'"></i><div><b>'+a[2]+'</b><span>'+a[3]+'</span></div></button>';}).join('')+
   '<div class="r2p-sh-sep"></div>'+
   [['r2pHoteisGerir()','ti-building-plus','Hotéis','Adicionar, editar ou excluir'],
-   ['r2pAcessos()','ti-key','Acessos','Quem entra no Dashboard'],
+   ['r2pAcessos()','ti-key','Acessos','Quem entra no Prumo Controle'],
    ['r2pPDF()','ti-file-type-pdf','Baixar PDF da tela','Imprime a aba aberta'],
    ['r2pInstalar()','ti-device-mobile-down','Instalar no celular','Ícone na tela inicial'],
    ['r2pSair()','ti-logout','Sair','Encerrar a sessão']
@@ -6738,10 +6746,10 @@ function r2pInstalar(){
   var pai=null; try{ if(window.parent!==window&&/dashboard\.html/.test(window.parent.location.pathname)) pai=window.parent; }catch(e){}
   if(pai&&pai.R2P_INST){ pai.R2P_INST.prompt(); pai.R2P_INST=null; return; }
   var url=new URL('dashboard.html',location.href).href, ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
-  if(pai){ r2pModal('Instalar o Dashboard no celular','<div style="font-size:14px;line-height:1.55">Você já está no endereço do Dashboard. '+(ios?'No <b>Safari</b>, toque em <b>Compartilhar</b> e escolha <b>Adicionar à Tela de Início</b>.':'No <b>Chrome</b>, toque no menu <b>⋮</b> e escolha <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.')+'</div>'); return; }
-  r2pModal('Instalar o Dashboard no celular',
+  if(pai){ r2pModal('Instalar o Prumo Controle no celular','<div style="font-size:14px;line-height:1.55">Você já está no endereço do Prumo Controle. '+(ios?'No <b>Safari</b>, toque em <b>Compartilhar</b> e escolha <b>Adicionar à Tela de Início</b>.':'No <b>Chrome</b>, toque no menu <b>⋮</b> e escolha <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.')+'</div>'); return; }
+  r2pModal('Instalar o Prumo Controle no celular',
     '<div style="font-size:14px;line-height:1.55">'+
-    '<p style="margin:0 0 10px">O Dashboard tem um endereço próprio para virar um ícone na tela inicial, com o nome <b>Dashboard R2</b>:</p>'+
+    '<p style="margin:0 0 10px">O Prumo Controle tem um endereço próprio para virar um ícone na tela inicial, com o nome <b>Prumo Controle</b>:</p>'+
     '<div style="background:#F4F7F4;border:1px solid #DDE6DF;border-radius:8px;padding:9px 11px;font-size:13px;word-break:break-all;margin-bottom:12px">'+r2pEsc(url)+'</div>'+
     '<ol style="margin:0 0 14px 18px;padding:0">'+
     (ios?'<li>Abra o endereço no <b>Safari</b>.</li><li>Toque em <b>Compartilhar</b> (quadrado com seta).</li><li>Escolha <b>Adicionar à Tela de Início</b>.</li>'
@@ -6768,7 +6776,7 @@ function r2pRenderDash(){
   var bnav='<nav class="r2p-bnav r2p-noprint">'+[['geral','Visão geral','ti-layout-dashboard'],['ranking','Ranking','ti-trophy'],['graficos','Gráficos','ti-chart-bar']].map(function(a){
       return '<button class="'+(R2P.aba===a[0]?'on':'')+'" onclick="r2pSetAba(\''+a[0]+'\');window.scrollTo(0,0)"><i class="ti '+a[2]+'"></i><span>'+a[1]+'</span></button>';}).join('')+
     '<button class="'+(maisAbas[R2P.aba]?'on':'')+'" onclick="r2pMais()"><i class="ti ti-dots"></i><span>Mais</span></button></nav>';
-  var titulo='<div class="r2p-h"><h2><i class="ti ti-layout-dashboard"></i> Dashboard da Regional 2</h2><small>'+r2pEsc((R2P.f.hotel?r2pHotelNome(R2P.f.hotel):'Todos os hotéis')+' · '+r2pPerNome())+'</small></div>';
+  var titulo='<div class="r2p-h"><h2><i class="ti ti-layout-dashboard"></i> Prumo Controle · Regional 2</h2><small>'+r2pEsc((R2P.f.hotel?r2pHotelNome(R2P.f.hotel):'Todos os hotéis')+' · '+r2pPerNome())+'</small></div>';
   var cab='<div class="r2p-printhead">Manutenção · Regional 2 Laghetto — '+r2pEsc((R2P.f.hotel?r2pHotelNome(R2P.f.hotel):'Todos os hotéis')+' · '+r2pPerNome())+' — gerado em '+new Date().toLocaleString('pt-BR')+'</div>';
   if(R2P.erro){ el.innerHTML=cab+titulo+filtros+'<div class="r2p-card" style="border-color:#c0392b"><h3 style="color:#c0392b"><i class="ti ti-alert-triangle"></i> Não foi possível carregar</h3><div style="font-size:13px;color:#6b7770">'+r2pEsc(R2P.erro)+'</div></div>'+bnav; return; }
   if(!R2P.dados){ el.innerHTML=cab+titulo+filtros+abasH+'<div class="r2p-card"><div class="r2p-empty">Carregando indicadores...</div></div>'+bnav; return; }
@@ -7119,7 +7127,7 @@ async function r2pLimparExec(tipo,hotel,ate,n){
 function r2pPDF(){
   if(!R2P.dados){alert('Aguarde carregar os dados.');return;}
   var t=document.title;
-  document.title='Dashboard R2 - '+(R2P.f.hotel?r2pHotelNome(R2P.f.hotel):'Todos os hoteis')+' - '+r2pPerNome()+' - '+new Date().toISOString().slice(0,10);
+  document.title='Prumo Controle - '+(R2P.f.hotel?r2pHotelNome(R2P.f.hotel):'Todos os hoteis')+' - '+r2pPerNome()+' - '+new Date().toISOString().slice(0,10);
   document.body.classList.add('r2p-imprimindo');
   setTimeout(function(){ window.print(); setTimeout(function(){document.body.classList.remove('r2p-imprimindo');document.title=t;},500); },100);
 }
@@ -7376,15 +7384,15 @@ function r2pRelPDF(){
 
 
 
-/* ---------- Tela de login do Dashboard ---------- */
+/* ---------- Tela de login do Prumo Controle ---------- */
 function r2pRenderLoginDash(){
   document.getElementById('r2p-dash').innerHTML=
     '<div style="min-height:calc(100vh - 160px);display:flex;align-items:center;justify-content:center">'+
     '<div class="r2p-card" style="width:100%;max-width:400px;padding:30px 28px;margin:0">'+
       '<div style="text-align:center;margin-bottom:22px">'+
         '<div class="r2p-mark" style="margin:0 auto 12px;width:56px;height:56px;background:#0A2A22;color:#C7F1C5"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+R2P_ICO.dash+'</svg></div>'+
-        '<div style="font-size:19px;font-weight:700;color:#0A2A22">Dashboard da Regional 2</div>'+
-        '<div style="font-size:13px;color:#6b7770;margin-top:4px">Acesso exclusivo do Gerente de Manutenção</div>'+
+        '<div style="font-size:19px;font-weight:700;color:#0A2A22">Prumo Controle · Regional 2</div>'+
+        '<div style="font-size:13px;color:#6b7770;margin-top:4px">Acesso exclusivo do Painel da rede</div>'+
       '</div>'+
       '<div class="r2p-form">'+
       '<label>Login</label><input id="r2p-lg" autocomplete="username" onkeydown="if(event.key===\'Enter\')document.getElementById(\'r2p-pw\').focus()">'+
@@ -7397,7 +7405,7 @@ function r2pRenderLoginDash(){
   setTimeout(function(){var i=document.getElementById('r2p-lg');if(i)i.focus();},50);
 }
 
-/* ---------- Gestao de acessos do Dashboard ---------- */
+/* ---------- Gestao de acessos do Prumo Controle ---------- */
 async function r2pRpc(fn,args){
   var r=await fetch(SUPA_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:SUPA_KEY,Authorization:'Bearer '+SUPA_KEY,'Content-Type':'application/json','x-r2-sessao':r2pTk()},body:JSON.stringify(args)});
   var t=await r.text(); var j=null; try{j=t?JSON.parse(t):null;}catch(e){}
@@ -7411,7 +7419,7 @@ function r2pModal(tit,corpo){
 }
 function r2pAcessos(){
   if(!R2P.senhaMem){
-    r2pModal('Confirme sua senha','<div style="font-size:13px;color:#6b7770;margin-bottom:12px">Para gerenciar os acessos do Dashboard, confirme a senha de <b>'+r2pEsc(R2P.sessao.login)+'</b>.</div>'+
+    r2pModal('Confirme sua senha','<div style="font-size:13px;color:#6b7770;margin-bottom:12px">Para gerenciar os acessos do Prumo Controle, confirme a senha de <b>'+r2pEsc(R2P.sessao.login)+'</b>.</div>'+
       '<label>Senha</label><input id="r2p-cf" type="password" autocomplete="current-password" onkeydown="if(event.key===\'Enter\')r2pConfirmarSenha()">'+
       '<div class="r2p-err" id="r2p-cfer"></div><button class="r2p-btn" style="width:100%;justify-content:center;padding:11px" onclick="r2pConfirmarSenha()">Continuar</button>');
     setTimeout(function(){var i=document.getElementById('r2p-cf');if(i)i.focus();},50);
@@ -7427,11 +7435,11 @@ async function r2pConfirmarSenha(){
 async function r2pListarAcessos(msg){
   var lista=[];
   try{ lista=await r2pRpc('r2_portal_contas_listar',{p_login:R2P.sessao.login,p_senha:R2P.senhaMem})||[]; }
-  catch(e){ R2P.senhaMem=null; if(/negado/.test(e.message)){ r2pAcessos(); return; } r2pModal('Acessos do Dashboard','<div class="r2p-err" style="display:block">'+r2pEsc(e.message)+'</div>'); return; }
+  catch(e){ R2P.senhaMem=null; if(/negado/.test(e.message)){ r2pAcessos(); return; } r2pModal('Acessos do Prumo Controle','<div class="r2p-err" style="display:block">'+r2pEsc(e.message)+'</div>'); return; }
   R2P.contas=lista;
-  r2pModal('Acessos do Dashboard',
+  r2pModal('Acessos do Prumo Controle',
     (msg?'<div style="background:#E3F4E1;color:#1B4332;border-radius:8px;padding:9px 12px;font-size:13px;margin-bottom:12px">'+r2pEsc(msg)+'</div>':'')+
-    '<div style="font-size:13px;color:#6b7770;margin-bottom:12px">Contas que entram no Dashboard R2 e acessam todos os hotéis como administrador.</div>'+
+    '<div style="font-size:13px;color:#6b7770;margin-bottom:12px">Contas que entram no Prumo Controle e acessam todos os hotéis como administrador.</div>'+
     '<table class="r2p-tbl"><thead><tr><th>Login</th><th>Nome</th><th>Situação</th><th></th></tr></thead><tbody>'+
     lista.map(function(c,i){
       var eu=String(c.login).toUpperCase()===String(R2P.sessao.login).toUpperCase();
@@ -7464,7 +7472,7 @@ function r2pFormConta(i){
   var eu=c&&String(c.login).toUpperCase()===String(R2P.sessao.login).toUpperCase();
   r2pModal(c?'Editar acesso':'Novo acesso',
     '<label>Login</label><input id="r2p-cl" value="'+r2pEsc(c?c.login:'')+'" '+(c?'disabled style="background:#F2F5F2"':'')+' autocomplete="off">'+
-    '<label>Nome</label><input id="r2p-cn" value="'+r2pEsc(c?(c.nome||''):'')+'" placeholder="Ex: Gerente de Manutenção">'+
+    '<label>Nome</label><input id="r2p-cn" value="'+r2pEsc(c?(c.nome||''):'')+'" placeholder="Ex: Painel da rede">'+
     '<label>'+(c?'Nova senha':'Senha')+'</label><input id="r2p-cs" type="password" autocomplete="new-password" placeholder="'+(c?'Deixe em branco para manter a atual':'Defina a senha')+'">'+
     '<label>Confirmar senha</label><input id="r2p-cs2" type="password" autocomplete="new-password">'+
     (eu?'':'<label style="display:flex;align-items:center;gap:8px;margin-bottom:14px"><input id="r2p-ca" type="checkbox" style="width:auto;margin:0" '+(!c||c.ativo?'checked':'')+'> Acesso ativo</label>')+
@@ -7492,7 +7500,7 @@ async function r2pSalvarConta(i){
 }
 async function r2pExcluirConta(i){
   var c=R2P.contas[i];
-  r2pModal('Excluir acesso','<div style="font-size:14px;margin-bottom:16px">Excluir o acesso <b>'+r2pEsc(c.login)+'</b> do Dashboard? Essa pessoa não conseguirá mais entrar.</div>'+
+  r2pModal('Excluir acesso','<div style="font-size:14px;margin-bottom:16px">Excluir o acesso <b>'+r2pEsc(c.login)+'</b> do Prumo Controle? Essa pessoa não conseguirá mais entrar.</div>'+
     '<div class="r2p-err" id="r2p-xer"></div>'+
     '<div style="display:flex;gap:8px"><button class="r2p-btn" style="background:#EEF2EF;color:#1B4332" onclick="r2pListarAcessos()">Cancelar</button>'+
     '<button class="r2p-btn" style="background:#c0392b" onclick="r2pConfirmaExcluir('+i+')">Excluir</button></div>');
@@ -7517,7 +7525,7 @@ function r2pCardBanco(){
   var alerta=pct>=90?'<div style="margin-top:12px;background:#fde2e1;border:1px solid #c0392b;color:#c0392b;border-radius:8px;padding:9px 12px;font-size:13px"><b>Atenção:</b> o banco passou de 90% do limite grátis. Planeje limpar registros antigos ou mudar de plano.</div>':
     pct>=80?'<div style="margin-top:12px;background:#FFF1DB;border:1px solid #e6a100;color:#9a5b00;border-radius:8px;padding:9px 12px;font-size:13px">O banco passou de 80% do limite grátis. Fique de olho.</div>':'';
   var dados=(u.tabelas||[]).reduce(function(s,t){return s+(Number(t.bytes)||0);},0);
-  var nomeT={r2_chamados:'Chamados',r2_registros_atividades:'Atividades',r2_pontos:'Pontos (ranking)',r2_checklist:'Checklist',r2_checklist_itens:'Itens de checklist',r2_config:'Configurações',r2_usuarios:'Usuários',r2_equipe:'Equipe',r2_lembretes:'Lembretes',r2_compras:'Compras',r2_treinamentos:'Treinamentos',r2_quiz_perguntas:'Quiz (perguntas)',r2_quiz_respostas:'Quiz (respostas)',r2_gastos:'Orçamentos',r2_lancamentos_gastos:'Lançamentos de gastos',r2_projetos:'Projetos',r2_projetos_aptos:'Projetos por apto',r2_hoteis:'Hotéis',r2_portal_contas:'Acessos do Dashboard'};
+  var nomeT={r2_chamados:'Chamados',r2_registros_atividades:'Atividades',r2_pontos:'Pontos (ranking)',r2_checklist:'Checklist',r2_checklist_itens:'Itens de checklist',r2_config:'Configurações',r2_usuarios:'Usuários',r2_equipe:'Equipe',r2_lembretes:'Lembretes',r2_compras:'Compras',r2_treinamentos:'Treinamentos',r2_quiz_perguntas:'Quiz (perguntas)',r2_quiz_respostas:'Quiz (respostas)',r2_gastos:'Orçamentos',r2_lancamentos_gastos:'Lançamentos de gastos',r2_projetos:'Projetos',r2_projetos_aptos:'Projetos por apto',r2_hoteis:'Hotéis',r2_portal_contas:'Acessos do Prumo Controle'};
   var tabs=(u.tabelas||[]).slice(0,8);
   var maxT=Math.max.apply(null,tabs.map(function(t){return Number(t.bytes)||0;}).concat([1]));
   var nomeH={};R2_HOTEIS.forEach(function(x){nomeH[x.slug]=x.nome.replace('Laghetto ','');});
@@ -7576,11 +7584,11 @@ function r2pHoteisLista(msg){
   }
   r2pModal('Hotéis da Regional 2',
     (msg?'<div class="r2p-ok" style="margin:0 0 12px">'+msg+'</div>':'')+
-    '<div style="font-size:13px;color:#6b7770;margin-bottom:12px">Todos os hotéis usam o mesmo banco. Ao adicionar um hotel, ele ganha na hora o sistema de manutenção limpo, o usuário <b>ADM</b> com a senha que você definir e passa a aparecer no menu e no Dashboard.</div>'+
+    '<div style="font-size:13px;color:#6b7770;margin-bottom:12px">Todos os hotéis usam o mesmo banco. Ao adicionar um hotel, ele ganha na hora o sistema de manutenção limpo, o usuário <b>ADM</b> com a senha que você definir e passa a aparecer no menu e no Prumo Controle.</div>'+
     '<div style="max-height:40vh;overflow:auto"><table class="r2p-tbl"><thead><tr><th>Hotel</th><th>Endereço</th><th>Situação</th><th></th></tr></thead><tbody>'+
     vivos.map(linha).join('')+'</tbody></table></div>'+
     (lix.length?'<div class="r2p-lix"><div class="r2p-lix-t"><i class="ti ti-trash"></i> Lixeira ('+lix.length+')</div>'+
-      '<div style="font-size:12px;color:#6b7770;margin-bottom:8px">Hotéis na lixeira saem do menu e do Dashboard, mas nenhum dado foi apagado. Restaurar devolve tudo como estava.</div>'+
+      '<div style="font-size:12px;color:#6b7770;margin-bottom:8px">Hotéis na lixeira saem do menu e do Prumo Controle, mas nenhum dado foi apagado. Restaurar devolve tudo como estava.</div>'+
       '<table class="r2p-tbl"><tbody>'+lix.map(linhaLix).join('')+'</tbody></table></div>':'')+
     '<div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="r2p-btn" onclick="r2pHotelForm(-1)"><i class="ti ti-building-plus"></i> Adicionar hotel</button>'+
     '<button class="r2p-btn r2p-btn-out" onclick="r2pHotelBackups()"><i class="ti ti-database-export"></i> Cópias de segurança</button></div>');
@@ -7611,14 +7619,14 @@ async function r2pHotelExcluir(i){
   var tot=0, itens=Object.keys(res).map(function(k){tot+=res[k];return '<li><span>'+r2pEsc(R2P_TAB_NOME[k]||k)+'</span><b>'+res[k]+'</b></li>';}).join('');
   var aviso=def?
     '<div class="r2p-alerta forte"><i class="ti ti-alert-octagon"></i><div><b>Exclusão definitiva.</b> Os '+tot+' registros abaixo serão apagados do banco e o hotel deixa de existir. Antes de apagar, o sistema baixa uma cópia no seu computador e guarda outra no banco. Só dá para trazer o hotel de volta por essas cópias.</div></div>':
-    '<div class="r2p-alerta"><i class="ti ti-info-circle"></i><div><b>O hotel vai para a lixeira.</b> Ele sai do menu, do Dashboard e o site dele para de abrir para a equipe. Nenhum registro é apagado e dá para restaurar a qualquer momento. Uma cópia de segurança é baixada no seu computador e outra fica no banco.</div></div>';
+    '<div class="r2p-alerta"><i class="ti ti-info-circle"></i><div><b>O hotel vai para a lixeira.</b> Ele sai do menu, do Prumo Controle e o site dele para de abrir para a equipe. Nenhum registro é apagado e dá para restaurar a qualquer momento. Uma cópia de segurança é baixada no seu computador e outra fica no banco.</div></div>';
   r2pModal(def?'Excluir de vez: '+r2pEsc(h.nome):'Excluir '+r2pEsc(h.nome),
     aviso+
     '<div style="font-size:12px;font-weight:700;color:#6b7770;text-transform:uppercase;letter-spacing:.5px;margin:14px 0 6px">O que existe nesse hotel</div>'+
     (itens?'<ul class="r2p-cont">'+itens+'</ul>':'<div style="font-size:13px;color:#6b7770">Nenhum registro.</div>')+
     '<label style="margin-top:14px">Para confirmar, digite o nome do hotel: <b>'+r2pEsc(h.nome)+'</b></label>'+
     '<input id="r2p-xn" autocomplete="off" oninput="r2pXChecar()" placeholder="'+r2pEsc(h.nome)+'">'+
-    '<label>Sua senha do Dashboard</label><input id="r2p-xs" type="password" autocomplete="current-password" oninput="r2pXChecar()">'+
+    '<label>Sua senha do Prumo Controle</label><input id="r2p-xs" type="password" autocomplete="current-password" oninput="r2pXChecar()">'+
     '<label>Motivo (opcional)</label><input id="r2p-xm" maxlength="200" placeholder="Ex: hotel saiu da regional">'+
     (def?'<label style="display:flex;align-items:flex-start;gap:8px;margin:4px 0 12px;font-weight:400"><input id="r2p-xc" type="checkbox" style="width:auto;margin:3px 0 0" onchange="r2pXChecar()"> Entendo que os dados serão apagados do banco e que a volta só é possível pela cópia de segurança.</label>':'')+
     '<div class="r2p-err" id="r2p-xer"></div>'+
@@ -7722,7 +7730,7 @@ function r2pHotelForm(i){
     '<label>Identificador (usado no endereço e no banco)</label><input id="r2p-hs" value="'+r2pEsc(h?h.slug:'')+'" '+(h?'disabled style="background:#F2F5F2"':'oninput="this.dataset.mexido=1;this.value=r2pSlug(this.value)"')+' placeholder="ex: viale">'+
     (h?'':'<label>Senha do usuário ADM do hotel (mínimo 6 caracteres)</label><input id="r2p-hadm" type="text" autocomplete="off" placeholder="Anote e entregue ao responsável do hotel">')+
     (h?'<div style="font-size:12px;color:#6b7770;margin:-8px 0 12px">O identificador não pode ser alterado depois de criado.</div>':'<div style="font-size:12px;color:#6b7770;margin:-8px 0 12px">Só letras minúsculas, números e hífen. Não dá para mudar depois.</div>')+
-    (h?'<label style="display:flex;align-items:center;gap:8px;margin-bottom:14px"><input id="r2p-ha" type="checkbox" style="width:auto;margin:0" '+(h.ativo!==false?'checked':'')+'> Hotel ativo (desativado some do menu e do Dashboard, mas os dados ficam guardados)</label>':'')+
+    (h?'<label style="display:flex;align-items:center;gap:8px;margin-bottom:14px"><input id="r2p-ha" type="checkbox" style="width:auto;margin:0" '+(h.ativo!==false?'checked':'')+'> Hotel ativo (desativado some do menu e do Prumo Controle, mas os dados ficam guardados)</label>':'')+
     '<div class="r2p-err" id="r2p-her"></div>'+
     '<div style="display:flex;gap:8px"><button class="r2p-btn" style="background:#EEF2EF;color:#1B4332" onclick="r2pHoteisLista()">Cancelar</button>'+
     '<button class="r2p-btn" id="r2p-hbt" onclick="r2pHotelSalvar('+i+')">'+(h?'Salvar':'Criar hotel')+'</button></div>');
@@ -7751,17 +7759,73 @@ function r2pRenderHoteis(){
   var por=(R2P.sessao&&R2P.dados)?r2pResumo():null;
   var html=R2_HOTEIS.map(function(h){
     var p=por&&por[h.slug];
-    var sub=p?((p.abertos+p.andamento)+' em aberto · '+p.concMes+' concluídos'):'Sistema de manutenção';
+    var sub=p?((p.abertos+p.andamento)+' em aberto · '+p.concMes+' concluídos'):'Prumo Hotel';
     var tag=p&&p.urg?'<span class="t-tag urg">'+p.urg+' urgente'+(p.urg>1?'s':'')+'</span>':'';
     return '<button class="r2p-tile" onclick="r2pIr(\''+h.slug+'\')">'+tag+r2pSvg('hotel')+
       '<span class="t-nome">'+r2pEsc(h.nome.replace('Laghetto ',''))+'</span><span class="t-sub">'+r2pEsc(sub)+'</span></button>';
   }).join('');
   html+='<button class="r2p-tile dash" onclick="r2pIr(\'dashboard\')">'+(R2P.sessao?'':'<span class="t-tag">Restrito</span>')+r2pSvg(R2P.sessao?'dash':'lock')+
-    '<span class="t-nome">Dashboard R2</span><span class="t-sub">Gerente de Manutenção</span></button>';
+    '<span class="t-nome">Prumo Controle</span><span class="t-sub">Painel da rede</span></button>';
   document.getElementById('r2p-hoteis').innerHTML=html;
 }
 </script>
 <!-- ================= FIM PORTAL R2 ================= -->
 
+
+<script>
+/* ================= Navegacao: VOLTAR entre os hoteis e o Prumo Controle ================= */
+function r2NoPortal(){ try{ return window.top!==window && typeof window.parent.r2pIr==='function'; }catch(e){ return false; } }
+function r2AppRede(){ try{ return !!window.PrumoApp && window.top===window && localStorage.getItem('r2_app_rede')==='1'; }catch(e){ return false; } }
+function r2PodeVoltar(){ return !!(window.R2_HOTEL && (r2NoPortal()||r2AppRede())); }
+function r2Voltar(){
+  if(r2NoPortal()){ try{ window.parent.r2pIr('home'); return; }catch(e){} }
+  location.href='./index.html';
+}
+function r2VoltarHtml(){ return r2PodeVoltar()?'<button class="cp-volt" onclick="r2Voltar()"><i class="ti ti-chevron-left"></i> VOLTAR</button>':''; }
+(function(){
+  function porNoTopo(){
+    if(!r2PodeVoltar()||r2NoPortal()) return; // dentro do portal a barra de cima ja tem o VOLTAR
+    var row=document.querySelector('.topbar .row'); if(!row||document.getElementById('r2-volt-top')) return;
+    var b=document.createElement('button'); b.id='r2-volt-top'; b.className='btn sec sm'; b.title='Voltar para a lista de hotéis';
+    b.innerHTML='<i class="ti ti-chevron-left"></i> VOLTAR'; b.onclick=r2Voltar; row.insertBefore(b,row.firstChild);
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',porNoTopo); else porNoTopo();
+  setTimeout(porNoTopo,1500);
+})();
+
+/* ================= Chamados novos chegam mesmo com o app em segundo plano ================= */
+(function(){
+  if(!window.R2_HOTEL) return;
+  var ultimo=null, ocupado=false;
+  async function checar(){
+    if(ocupado||!window.ST||!ST.data||document.visibilityState==='hidden') return;
+    ocupado=true;
+    try{
+      var h={apikey:SUPA_KEY,Authorization:'Bearer '+SUPA_KEY};
+      try{ var tk=r2Token(); if(tk) h['x-r2-sessao']=tk; }catch(e){}
+      var r=await fetch(SUPA_URL+'/rest/v1/manut_sinal?select=id&hotel=eq.'+encodeURIComponent(R2_HOTEL)+'&order=id.desc&limit=1',{headers:h,cache:'no-store'});
+      if(r.ok){
+        var j=await r.json(), id=(j&&j[0]&&j[0].id)||0;
+        if(ultimo!==null&&id!==ultimo){
+          var lista=await sbGet('chamados?select=*&order=criadoEm.desc');
+          if(lista&&ST.data){ ST.data.chamados=lista; var m=document.getElementById('mroot'); if(!m||!m.firstChild) render(); }
+        }
+        ultimo=id;
+      }
+    }catch(e){}
+    ocupado=false;
+  }
+  function religar(){
+    try{ if(window.supaClient&&supaClient.realtime&&!supaClient.realtime.isConnected()) supaClient.realtime.connect(); }catch(e){}
+    checar();
+  }
+  setInterval(checar,20000);
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') religar(); });
+  window.addEventListener('focus',religar);
+  window.addEventListener('online',religar);
+  window.addEventListener('pageshow',religar);
+  setTimeout(checar,4000);
+})();
+</script>
 </body>
 </html>
