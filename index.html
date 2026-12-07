@@ -425,6 +425,13 @@ body.r2-portal-mode .app, body.r2-portal-mode #login-screen, body.r2-portal-mode
   font:700 12px/1 inherit;padding:6px 10px 6px 6px;border-radius:999px;margin-bottom:8px;cursor:pointer}
 .cp-volt i{font-size:15px}
 </style>
+
+<style id="r2-dez07">
+.r2p-chips{display:flex;flex-wrap:wrap;gap:6px}
+.r2p-chip{display:inline-flex;align-items:center;gap:4px;background:#EEF2EF;border:1px solid #DDE6DF;border-radius:999px;padding:4px 6px 4px 11px;font-size:13px}
+.r2p-chip button{border:0;background:none;color:#6b7770;font-size:16px;line-height:1;cursor:pointer;padding:0 3px}
+.r2p-chip button:hover{color:#c0392b}
+</style>
 </head>
 <body>
 <script>if(!(new URLSearchParams(location.search)).get('hotel'))document.body.classList.add('r2-portal-mode');</script>
@@ -522,7 +529,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-12-04.1';
+var R2_VERSAO = '2026-12-07.1';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -4030,7 +4037,8 @@ function renderConfPontuacoes(cfg){
     {k:'chamado_urgente',  l:'Concluir chamado Urgente', icon:'ti-checks',        def:35},
     {k:'atividade',        l:'Registrar atividade',      icon:'ti-repeat',        def:3},
     {k:'quiz',             l:'Quiz - por acerto',        icon:'ti-pencil-check',  def:5},
-    {k:'reaberto',         l:'Penalidade - reabrir',     icon:'ti-alert-triangle',def:-15}
+    {k:'reaberto',         l:'Penalidade - reabrir',     icon:'ti-alert-triangle',def:-15},
+    {k:'foto',             l:'Foto enviada (chamado ou área Fotos)', icon:'ti-camera', def:1}
   ];
   return '<div class="card">'+
     '<div class="between" style="margin-bottom:16px">'+
@@ -4060,7 +4068,7 @@ function ajustarPts(id,delta){
   if(el) el.value=Number(el.value)+delta;
 }
 function salvarPontuacoes(){
-  var campos=['chamado_aberto','chamado_baixa','chamado_media','chamado_alta','chamado_urgente','atividade','quiz','reaberto'];
+  var campos=['chamado_aberto','chamado_baixa','chamado_media','chamado_alta','chamado_urgente','atividade','quiz','reaberto','foto'];
   var pts={};
   campos.forEach(function(k){
     var el=document.getElementById('pts-'+k);
@@ -6556,6 +6564,8 @@ async function r2pCarregar(){
     R2P.dados={chamados:res[0],ativs:res[1],gastos:res[2],lancs:res[3],cfg:res[4],usuarios:res[5],pontos:res[6],prev:res[7]||[],ini:ini,fim:fim,em:new Date()};
     try{ R2P.uso=await r2pRpc('r2_uso_banco',{}); }catch(e){ R2P.uso={erro:e.message}; }
     try{ R2P.usoFotos=await r2pRpc('r2_uso_fotos',{}); }catch(e){ R2P.usoFotos=null; }
+    try{ R2P.usoAreas=await r2pRpc('r2_uso_areas',{}); }catch(e){ R2P.usoAreas=null; }
+    try{ var ig=await r2pGet('r2_rede_config?select=valor&chave=eq.palavras_ignoradas'); R2P.ignorar=(ig&&ig[0])?JSON.parse(ig[0].valor):[]; }catch(e){ R2P.ignorar=R2P.ignorar||[]; }
   }catch(e){R2P.erro=e.message;}
   R2P.carregando=false;
   if(R2P.view==='dashboard') r2pRenderDash();
@@ -6693,6 +6703,7 @@ function r2pPalavras(chs){
       if(w.length<3||/^\d+$/.test(w))return;
       var k=w.normalize('NFD').replace(/[̀-ͯ]/g,'');
       if(R2P_STOP.indexOf(w)>=0||R2P_STOP.indexOf(k)>=0)return;
+      if(r2pIgnorada(k))return;
       cont[k]=(cont[k]||0)+1; forma[k]=forma[k]||{}; forma[k][w]=(forma[k][w]||0)+1;
     });
   });
@@ -6863,8 +6874,33 @@ function r2pSecPalavras(){
   var chs=r2pChSel();
   return '<div class="r2p-card"><h3><i class="ti ti-temperature"></i> Termômetro de palavras dos chamados</h3>'+
     '<div style="font-size:12px;color:#6b7770;margin-bottom:10px">Palavras mais usadas no título e na descrição dos chamados abertos no período ('+r2pEsc(r2pPerNome().toLowerCase())+'). Palavras comuns como "de", "para", "apto" são ignoradas.</div>'+
-    r2pTermometro(r2pPalavras(chs))+'</div>';
+    r2pTermometro(r2pPalavras(chs))+'</div>'+r2pCardIgnoradas();
 }
+function r2pSemAcento(w){ return String(w||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim(); }
+function r2pIgnorada(k){ var L=R2P.ignorar||[]; for(var i=0;i<L.length;i++){ if(r2pSemAcento(L[i])===k) return true; } return false; }
+function r2pCardIgnoradas(){
+  var L=(R2P.ignorar||[]).slice().sort(function(a,b){return a.localeCompare(b);});
+  return '<div class="r2p-card r2p-noprint"><h3><i class="ti ti-filter-off"></i> Palavras ignoradas</h3>'+
+    '<div style="font-size:12px;color:#6b7770;margin-bottom:10px">Palavras que não ajudam a entender os problemas (ex.: hóspede, água). Elas somem do termômetro para todos os hotéis. Acentos e maiúsculas não importam.</div>'+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><input id="r2p-ign" placeholder="Digite uma ou mais palavras, separadas por vírgula" style="flex:1;min-width:220px;padding:9px 11px;border:1px solid #d5ddd7;border-radius:8px" onkeydown="if(event.key===\'Enter\')r2pIgnAdd()">'+
+    '<button class="r2p-btn" onclick="r2pIgnAdd()"><i class="ti ti-plus"></i> Ignorar</button></div>'+
+    (L.length?'<div class="r2p-chips">'+L.map(function(w){return '<span class="r2p-chip">'+r2pEsc(w)+'<button title="Voltar a contar" onclick="r2pIgnDel(\''+r2pEsc(w).replace(/'/g,"\\'")+'\')">&times;</button></span>';}).join('')+'</div>'
+      :'<div style="font-size:13px;color:#6b7770">Nenhuma palavra ignorada ainda.</div>')+
+    '<div id="r2p-ign-msg" style="font-size:12px;margin-top:8px"></div></div>';
+}
+async function r2pIgnSalvar(lista){
+  var m=document.getElementById('r2p-ign-msg');
+  try{ await r2pRpc('r2_rede_config_salvar',{p_chave:'palavras_ignoradas',p_valor:JSON.stringify(lista)}); R2P.ignorar=lista; r2pRenderDash(); }
+  catch(e){ if(m){ m.style.color='#c0392b'; m.textContent='Não foi possível salvar: '+e.message; } }
+}
+function r2pIgnAdd(){
+  var el=document.getElementById('r2p-ign'); if(!el) return;
+  var L=(R2P.ignorar||[]).slice(), novos=el.value.split(/[,;\n]+/).map(function(w){return w.trim().toLowerCase();}).filter(function(w){return w.length>=2;});
+  novos.forEach(function(w){ if(!L.some(function(x){return r2pSemAcento(x)===r2pSemAcento(w);})) L.push(w); });
+  if(L.length===(R2P.ignorar||[]).length){ el.value=''; return; }
+  r2pIgnSalvar(L);
+}
+function r2pIgnDel(w){ r2pIgnSalvar((R2P.ignorar||[]).filter(function(x){return x!==w;})); }
 
 function r2pSecGraficos(){
   var chs=r2pChSel(), por=r2pResumo(), Hs=r2pHoteisSel();
@@ -7072,7 +7108,7 @@ async function r2pAparExcluir(i){
 function r2pSecBanco(){
   var d=new Date(); d.setFullYear(d.getFullYear()-1);
   var def=d.toISOString().slice(0,10);
-  return r2pCardBanco()+
+  return r2pCardBanco()+r2pCardBackup()+
   '<div class="r2p-card r2p-noprint"><h3><i class="ti ti-trash"></i> Limpeza de dados antigos</h3>'+
     '<div style="font-size:13px;color:#6b7770;margin-bottom:12px">Apaga registros antigos para liberar espaço. Apartamentos, áreas, usuários, equipe e configurações nunca são apagados por aqui. <b style="color:#c0392b">A exclusão é definitiva: o plano grátis não tem backup.</b></div>'+
     '<div class="r2p-limp">'+
@@ -7515,6 +7551,74 @@ async function r2pConfirmaExcluir(i){
 /* ---------- Controle de memoria do Supabase ---------- */
 function r2pMB(b){ var mb=(Number(b)||0)/1048576; return mb<10?mb.toFixed(2).replace('.',','):mb.toFixed(1).replace('.',','); }
 function r2pTam(b){ b=Number(b)||0; if(b<1048576){ var kb=b/1024; return (kb<10?kb.toFixed(1):Math.round(kb)).toString().replace('.',',')+' KB'; } return r2pMB(b)+' MB'; }
+function r2pAreasHtml(barra,tot){
+  var u=R2P.usoAreas;
+  if(!u||!u.areas) return '<div class="r2p-empty">Carregando...</div>';
+  var L=u.areas.map(function(a){return {rot:a.area,b:Number(a.bytes)||0};});
+  L.push({rot:'Estrutura do Supabase (fixa)',b:Number(u.sistema_bytes)||0,sis:true});
+  L.sort(function(a,b){return b.b-a.b;});
+  var max=Math.max.apply(null,L.map(function(x){return x.b;}).concat([1]));
+  return L.map(function(x){var pc=tot?(x.b*100/tot):0;
+    return barra(r2pEsc(x.rot),x.b,max,r2pTam(x.b)+' <span style="font-weight:400;color:#6b7770">· '+pc.toFixed(pc<10?1:0).replace('.',',')+'%</span>',x.sis?'#9AA5A0':'#1B4332');}).join('');
+}
+function r2pPrevisaoHtml(tot,lim){
+  var u=R2P.usoAreas, H=(u&&u.historico)||[];
+  var txt;
+  if(H.length<7){ txt='Previsão de crescimento: o sistema começou a medir agora; em alguns dias aparece quando o banco chegaria a 80%.'; }
+  else{
+    var a=H[0], b=H[H.length-1], dias=Math.max(1,(new Date(b.dia)-new Date(a.dia))/86400000), porDia=(Number(b.bytes)-Number(a.bytes))/dias;
+    var alvo=lim*0.8, falta=alvo-tot;
+    if(porDia<=1024) txt='Previsão de crescimento: o banco ficou estável nos últimos '+Math.round(dias)+' dias.';
+    else if(falta<=0) txt='O banco já passou de 80% do limite.';
+    else { var d=falta/porDia, anos=d/365;
+      txt='Previsão de crescimento: cerca de '+r2pTam(porDia*30)+' por mês. No ritmo atual, chega a 80% do limite '+(anos>=2?'em uns '+Math.round(anos)+' anos':anos>=1?'em pouco mais de 1 ano':'em uns '+Math.max(1,Math.round(d/30))+' meses')+'.'; }
+  }
+  return '<div style="margin-top:12px;background:#F2F5F2;border-radius:8px;padding:9px 12px;font-size:13px;color:#1B4332"><i class="ti ti-trending-up"></i> '+txt+'</div>';
+}
+function r2pCardBackup(){
+  var B=R2P.backup||{};
+  var cab='<h3><i class="ti ti-archive"></i> Backup anual por hotel</h3>'+
+    '<div style="font-size:13px;color:#6b7770;margin-bottom:12px">Todo 1º de janeiro o sistema guarda uma cópia completa de cada hotel no armazenamento de arquivos do Supabase (1 GB grátis), separada por ano. Senhas não entram. Use "Gerar agora" para criar ou atualizar a cópia do ano atual.</div>';
+  if(!B.lista&&!B.carregando&&!B.erro){ r2pBackupListar(); }
+  var corpo;
+  if(B.erro) corpo='<div class="r2p-err" style="display:block">'+r2pEsc(B.erro)+'</div>';
+  else if(!B.lista) corpo='<div class="r2p-empty">Carregando...</div>';
+  else if(!B.lista.length) corpo='<div class="r2p-empty">Nenhum backup ainda.</div>';
+  else{
+    var anos={}; B.lista.forEach(function(a){var y=a.caminho.split('/')[0];(anos[y]=anos[y]||[]).push(a);});
+    corpo=Object.keys(anos).sort().reverse().map(function(y){
+      return '<div style="margin-bottom:10px"><div style="font-size:12px;font-weight:700;color:#6b7770;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">'+y+'</div>'+
+        anos[y].map(function(a){var slug=a.caminho.split('/')[1].replace('.json.gz','');
+          return '<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #EEF2EF;font-size:13px"><span style="flex:1">'+r2pEsc(r2pHotelNome(slug))+'</span>'+
+            '<span style="color:#6b7770">'+r2pTam(a.bytes)+' · '+new Date(a.em).toLocaleDateString('pt-BR')+'</span>'+
+            '<button class="r2p-btn sm r2p-btn-out" onclick="r2pBackupBaixar(\''+a.caminho+'\')"><i class="ti ti-download"></i> Baixar</button></div>';}).join('')+'</div>';
+    }).join('');
+  }
+  return '<div class="r2p-card r2p-noprint">'+cab+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="r2p-btn" '+(B.gerando?'disabled':'')+' onclick="r2pBackupGerar()"><i class="ti ti-player-play"></i> '+(B.gerando?'Gerando...':'Gerar agora ('+new Date().getFullYear()+')')+'</button>'+
+    (B.msg?'<span style="font-size:13px;align-self:center;color:#2D6A4F">'+r2pEsc(B.msg)+'</span>':'')+'</div>'+corpo+'</div>';
+}
+async function r2pBackupApi(corpo){
+  var r=await fetch(SUPA_URL+'/functions/v1/r2-backup',{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPA_KEY,Authorization:'Bearer '+SUPA_KEY,'x-r2-sessao':r2pTk()},body:JSON.stringify(corpo)});
+  var j=await r.json().catch(function(){return {};}); if(!r.ok||!j.ok) throw new Error(j.erro||('erro '+r.status)); return j;
+}
+async function r2pBackupListar(){
+  R2P.backup=R2P.backup||{}; R2P.backup.carregando=true;
+  try{ var j=await r2pBackupApi({acao:'listar'}); R2P.backup.lista=j.arquivos||[]; R2P.backup.erro=''; }
+  catch(e){ R2P.backup.erro='Não foi possível listar os backups: '+e.message; }
+  R2P.backup.carregando=false; if(R2P.view==='dashboard'&&R2P.aba==='banco') r2pRenderDash();
+}
+async function r2pBackupGerar(){
+  R2P.backup=R2P.backup||{}; R2P.backup.gerando=true; R2P.backup.msg=''; r2pRenderDash();
+  try{ var j=await r2pBackupApi({acao:'gerar',hotel:R2P.f.hotel||null}); var tot=(j.arquivos||[]).reduce(function(s,a){return s+a.bytes;},0);
+    R2P.backup.msg='Pronto: '+(j.arquivos||[]).length+' hotel(is), '+r2pTam(tot)+'.'; R2P.backup.lista=null; }
+  catch(e){ R2P.backup.msg=''; R2P.backup.erro='Falha ao gerar: '+e.message; }
+  R2P.backup.gerando=false; r2pRenderDash();
+}
+async function r2pBackupBaixar(caminho){
+  try{ var j=await r2pBackupApi({acao:'baixar',caminho:caminho}); window.open(j.url,'_blank'); }
+  catch(e){ alert('Não foi possível baixar: '+e.message); }
+}
 function r2pCardBanco(){
   var u=R2P.uso;
   var cab='<h3><i class="ti ti-database"></i> Uso do banco de dados (Supabase)</h3>';
@@ -7550,10 +7654,11 @@ function r2pCardBanco(){
     '<div class="r2p-two" style="margin-top:16px">'+
       '<div><div style="font-size:12px;font-weight:700;color:#6b7770;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Por hotel</div>'+
         R2_HOTEIS.map(function(x){var o=hot[x.slug]||{bytes:0,linhas:0};return barra(r2pEsc(nomeH[x.slug]),Number(o.bytes)||0,maxH,r2pTam(o.bytes)+' <span style="font-weight:400;color:#6b7770">· '+(Number(o.linhas)||0)+' reg.</span>');}).join('')+'</div>'+
-      '<div><div style="font-size:12px;font-weight:700;color:#6b7770;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Maiores tabelas</div>'+
-        tabs.map(function(t){return barra(r2pEsc(nomeT[t.tabela]||t.tabela),Number(t.bytes)||0,maxT,r2pTam(t.bytes),'#1B4332');}).join('')+'</div>'+
+      '<div><div style="font-size:12px;font-weight:700;color:#6b7770;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Memória por área</div>'+
+        r2pAreasHtml(barra,tot)+'</div>'+
     '</div>'+
-    '<div style="font-size:11px;color:#6b7770;margin-top:10px">Plano grátis do Supabase: 500 MB de banco. O projeto pausa após 7 dias sem uso e não tem backup automático.</div>'+
+    r2pPrevisaoHtml(tot,lim)+
+    '<div style="font-size:11px;color:#6b7770;margin-top:10px">Plano grátis do Supabase: 500 MB de banco. Proteção: cópia diária dos últimos 7 dias + uma por semana do último mês, auditoria de 60 dias e backup anual por hotel (abaixo).</div>'+
   '</div>';
 }
 
@@ -7826,6 +7931,24 @@ function r2VoltarHtml(){ return r2PodeVoltar()?'<button class="cp-volt" onclick=
   window.addEventListener('online',religar);
   window.addEventListener('pageshow',religar);
   setTimeout(checar,4000);
+})();
+</script>
+
+<script>
+/* Pontos por foto: 1 ponto (configuravel) por foto em chamado (ate 5 por chamado) e na area Fotos (ate 10 por dia) */
+(function(){
+  if(typeof CAMPO_FN==='undefined') return;
+  async function pontuar(tipo,ref,limite,desc){
+    try{
+      var pts=campoPts('foto',1); if(!pts||!ST.user) return;
+      var q='pontos?select=id&tipo=eq.'+tipo+'&usuario_nome=eq.'+encodeURIComponent(ST.user)+'&referencia=eq.'+encodeURIComponent(ref);
+      var ja=await sbGet(q); if(ja&&ja.length>=limite) return;
+      await registrarPontos({usuario_id:ST.user,usuario_nome:ST.user,tipo:tipo,descricao:desc,pontos:pts,referencia:ref});
+    }catch(e){ console.warn('pontos da foto',e); }
+  }
+  var f1=CAMPO_FN.foto, f2=CAMPO_FN.fotoAvulsa;
+  CAMPO_FN.foto=async function(d){ await f1(d); await pontuar('foto_chamado',d.chamadoId||'',5,'Foto no chamado - '+(d.local||'')); };
+  CAMPO_FN.fotoAvulsa=async function(d){ await f2(d); var dia=new Date().toISOString().slice(0,10); await pontuar('foto_area','fotos-'+dia,10,'Foto na área Fotos - '+(d.local||'')); };
 })();
 </script>
 </body>
