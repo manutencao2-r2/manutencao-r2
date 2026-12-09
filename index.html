@@ -529,7 +529,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-12-07.1';
+var R2_VERSAO = '2026-12-09.1';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -6143,11 +6143,12 @@ body.r2-portal-mode #r2p{display:block}
   .r2p-bnav button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;color:#6b7770;font:600 11px 'DM Sans',sans-serif;border-radius:10px;cursor:pointer}
   .r2p-bnav button i{font-size:22px}
   .r2p-bnav button.on{color:#1B4332;background:#EEF6EF}
-  #r2p-sheet{position:fixed;inset:0;z-index:950}
+  #r2p-sheet{position:fixed;inset:0;z-index:950;display:flex;flex-direction:column;justify-content:flex-end}
   #r2p-sheet .r2p-sh-fundo{position:absolute;inset:0;background:rgba(10,42,34,.45);opacity:0;transition:opacity .2s}
-  #r2p-sheet .r2p-sh{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:18px 18px 0 0;padding:8px 10px calc(14px + env(safe-area-inset-bottom));transform:translateY(100%);transition:transform .22s ease-out;max-height:85vh;overflow:auto}
+  #r2p-sheet .r2p-sh{position:relative;flex:0 0 auto;background:#fff;border-radius:18px 18px 0 0;padding:8px 10px calc(14px + env(safe-area-inset-bottom));max-height:calc(100% - 48px);overflow-y:auto;-webkit-overflow-scrolling:touch;animation:r2pShSobe .2s ease-out}
+  @keyframes r2pShSobe{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
   #r2p-sheet.on .r2p-sh-fundo{opacity:1}
-  #r2p-sheet.on .r2p-sh{transform:none}
+  
   .r2p-sh-alca{width:40px;height:4px;border-radius:2px;background:#DDE6DF;margin:4px auto 10px}
   .r2p-sh button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:11px 10px;border-radius:10px;text-align:left;cursor:pointer;font-family:'DM Sans',sans-serif}
   .r2p-sh button.on,.r2p-sh button:active{background:#EEF6EF}
@@ -6749,7 +6750,9 @@ function r2pMais(){
   var d=document.createElement('div'); d.id='r2p-sheet';
   d.innerHTML='<div class="r2p-sh-fundo" onclick="r2pMaisFechar()"></div><div class="r2p-sh"><div class="r2p-sh-alca"></div>'+it+'</div>';
   document.body.appendChild(d);
-  requestAnimationFrame(function(){ d.classList.add('on'); });
+  d.classList.add('on');
+  // celular/app: limita a altura pela janela real (no app Android o 'vh' pode vir errado)
+  try{ var sh=d.querySelector('.r2p-sh'), alt=window.innerHeight||document.documentElement.clientHeight; if(alt>200) sh.style.maxHeight=(alt-48)+'px'; }catch(e){}
 }
 function r2pMaisFechar(){ var d=document.getElementById('r2p-sheet'); if(d) d.remove(); }
 var R2P_INST=null;
