@@ -485,6 +485,7 @@ html.r2-noite .r2-tlb{border-color:#2a3b33}
 html.r2-noite .kcard.r2-atrasado,html.r2-noite .cp-card.r2-atrasado,html.r2-noite .r2-at.r2-atrasado{--r2-fundo:#16211c}
 @keyframes r2PiscaN{0%,100%{box-shadow:0 0 0 0 rgba(231,76,60,0)}50%{box-shadow:0 0 0 3px rgba(231,76,60,.6)}}
 html.r2-noite .kcard.r2-atrasado,html.r2-noite .cp-card.r2-atrasado,html.r2-noite .r2-at.r2-atrasado,html.r2-noite .r2-pisca-kpi{animation-name:r2PiscaN}
+.r2-ck-ord{display:inline-flex;gap:2px}.r2-ck-ord .btn{padding:4px 6px}.r2-ck-ord .btn[disabled]{opacity:.35;cursor:default}.r2-ck-dica{font-size:12px;color:#6b7770;margin:0 0 8px;display:flex;align-items:center;gap:5px}
 </style>
 
 <style id="r2-nav">
@@ -596,7 +597,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-12-10.3';
+var R2_VERSAO = '2026-12-10.4';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -897,7 +898,7 @@ async function getAll(){
     chamados:    chamados||[],
     equipe:      equipeP,
     lembretes:   lembretes||[],
-    checklistItens: ckItens||[],
+    checklistItens: r2CkOrdenar(ckItens||[]),
     checklist:   ck||[],
     usuarios:    usuarios||[],
     registrosAtividades: ativs||[],
@@ -1030,7 +1031,7 @@ async function saveChecklistItens(d){
   var existentes=await sbGet('checklist_itens?select=id');
   for(var i=0;i<existentes.length;i++) await sbDelete('checklist_itens?id=eq.'+existentes[i].id);
   var itens=d.itens||[];
-  for(var j=0;j<itens.length;j++) await sbPost('checklist_itens',{id:itens[j].id||uid(),tipo:itens[j].tipo,texto:itens[j].texto});
+  for(var j=0;j<itens.length;j++) await sbPost('checklist_itens',{id:itens[j].id||uid(),tipo:itens[j].tipo,texto:itens[j].texto,ordem:j+1});
   return {ok:true};
 }
 async function saveChecklistEstado(d){
@@ -2302,11 +2303,13 @@ function renderCk() {
   '<div class="card">'+
   '<div class="progress"><span style="width:'+pct+'%"></span></div>'+
   '<div id="ck-info" style="font-size:12px;color:#6b7770;margin-bottom:9px">'+fet+' de '+tot+' ('+pct+'%) - '+ref+'</div>'+
-  (itens.length?itens.map(function(it){
+  (isAdmin()&&itens.length>1?'<div class="r2-ck-dica"><i class="ti ti-arrows-sort"></i> Use as setas para mudar a ordem dos itens (só ADM).</div>':'')+
+  (itens.length?itens.map(function(it,ix){
     var d=done(it.id);
     return '<div class="ck-item'+(d?' done':'')+'" data-iid="'+it.id+'">'+
       '<input type="checkbox"'+(d?' checked':'')+' data-ckid="'+it.id+'" onchange="togCkEl(this)">'+
       '<div class="txt">'+esc(it.texto)+'</div>'+
+      (isAdmin()&&itens.length>1?'<span class="r2-ck-ord"><button class="btn sm sec" title="Subir" aria-label="Subir item" '+(ix===0?'disabled':'')+' onclick="r2CkMover(\''+it.id+'\',-1)"><i class="ti ti-chevron-up"></i></button><button class="btn sm sec" title="Descer" aria-label="Descer item" '+(ix===itens.length-1?'disabled':'')+' onclick="r2CkMover(\''+it.id+'\',1)"><i class="ti ti-chevron-down"></i></button></span>':'')+
       (isAdmin()?'<button class="btn sm sec" data-ckid="'+it.id+'" onclick="editCkItemEl(this)" title="Editar item"><i class="ti ti-pencil"></i></button>':'')+
       '<button class="btn sm danger" data-ckid="'+it.id+'" onclick="delCkItemEl(this)"><i class="ti ti-trash"></i></button>'+
     '</div>';
@@ -8189,7 +8192,7 @@ function r2CheckPct(dia){
   var itens=(ST.data.checklistItens||[]).filter(function(x){return x.tipo==='diario';});
   if(!itens.length) return null;
   var feitos={};
-  (ST.data.checklist||[]).forEach(function(r){ if(r.tipo==='diario'&&String(r.data||'').slice(0,10)===dia&&(r.concluido===true||r.concluido==='true')) feitos[r.itemId]=1; });
+  (ST.data.checklist||[]).forEach(function(r){ if(r.tipo==='diario'&&String(r.data||'').slice(0,10)===dia&&(r.concluido===true||r.concluido==='true'||r.concluido==='sim')) feitos[r.itemId]=1; });
   if(dia===todayISO()){ var est=ckLoad('diario',dia); for(var id in est){ if(est[id]&&est[id].c) feitos[id]=1; } }
   var n=itens.filter(function(x){return feitos[x.id];}).length;
   return Math.round(n*100/itens.length);
@@ -8264,6 +8267,33 @@ function renderDash(){
 setInterval(function(){ try{ if(ST.page==='dashboard'&&!document.querySelector('#mroot .modal')&&document.visibilityState==='visible') render(); }catch(e){} },120000);
 
 function r2Cap(t){ t=String(t==null?'':t); return t.charAt(0).toUpperCase()+t.slice(1); }
+/* ---------- Ordem dos itens do checklist (ADM) ---------- */
+function r2CkOrdenar(l){
+  return l.map(function(x,i){return [x,i];}).sort(function(a,b){
+    var oa=a[0].ordem==null?1e9:Number(a[0].ordem), ob=b[0].ordem==null?1e9:Number(b[0].ordem);
+    return (oa-ob)||(a[1]-b[1]);
+  }).map(function(p){return p[0];});
+}
+var R2CK_T=null;
+function r2CkMover(id,dir){
+  if(!isAdmin()) return;
+  var todos=(ST.data.checklistItens||[]).slice(), alvo=todos.find(function(i){return i.id===id;}); if(!alvo) return;
+  var doTipo=todos.filter(function(i){return i.tipo===alvo.tipo;}), p=doTipo.indexOf(alvo), q=p+dir;
+  if(q<0||q>=doTipo.length) return;
+  var outro=doTipo[q], ia=todos.indexOf(alvo), ib=todos.indexOf(outro);
+  todos[ia]=outro; todos[ib]=alvo;
+  todos=todos.map(function(x,i){ return Object.assign({},x,{ordem:i+1}); });
+  ST.data.checklistItens=todos;
+  render();
+  clearTimeout(R2CK_T);
+  R2CK_T=setTimeout(async function(){
+    try{
+      var l=ST.data.checklistItens||[];
+      for(var i=0;i<l.length;i++) await sbPatch('checklist_itens?id=eq.'+encodeURIComponent(l[i].id),{ordem:l[i].ordem});
+      if(typeof toast==='function') toast('Ordem do checklist salva');
+    }catch(e){ alert('Não foi possível salvar a nova ordem: '+(e&&e.message||e)); }
+  },900);
+}
 /* ---------- Textos que não cabem nas caixinhas: diminui a letra até caber ---------- */
 function r2Caber(raiz){
   (raiz||document).querySelectorAll('.apart').forEach(function(el){
