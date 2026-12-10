@@ -529,7 +529,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-12-10.1';
+var R2_VERSAO = '2026-12-10.2';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -1732,7 +1732,7 @@ function renderBuscaCh(){
   lista.innerHTML=info+tblChConcluidos(filtrados.slice(0,100));
 }
 function onTpLocal(){var t=document.getElementById('ch-tp').value,l=document.getElementById('ch-lc'),o=t==='apartamento'?ST.data.apartamentos:ST.data.config.areasComuns;l.innerHTML=o.map(function(x){return '<option>'+esc(x)+'</option>';}).join('');}
-function criarCh(){if(!reqUser())return;call('addChamado',{tipoLocal:document.getElementById('ch-tp').value,local:document.getElementById('ch-lc').value,areaTecnica:document.getElementById('ch-ar').value,prioridade:document.getElementById('ch-pr').value,descricao:document.getElementById('ch-ds').value,criadoPor:ST.user},reload);}
+function criarCh(){if(!reqUser())return;call('addChamado',{tipoLocal:document.getElementById('ch-tp').value,local:document.getElementById('ch-lc').value,areaTecnica:document.getElementById('ch-ar').value,prioridade:document.getElementById('ch-pr').value,descricao:document.getElementById('ch-ds').value,tecnico:(document.getElementById('ch-tec')||{}).value||null,criadoPor:ST.user},reload);}
 function togChEl(el){togCh(el.getAttribute('data-chid'));}
 function togCh(id){if(!reqUser())return;call('toggleChamado',{id:id,concluidoPor:ST.user},reload);}
 function delCh(id){if(!checkPerm('excluir_chamado'))return;if(!confirm('Excluir chamado?'))return;call('deleteChamado',{id:id},reload);}
@@ -4678,6 +4678,7 @@ function campoNovo(){
       :'<div class="cp-aviso">Nenhum '+(n.tipo==='apartamento'?'apartamento':'área comum')+' cadastrado. Peça ao administrador para cadastrar em Configurações.</div>')+
     '<label>Área técnica</label>'+chips(tec,'area',n.area)+
     '<label>Prioridade</label>'+chips(['Baixa','Media','Alta','Urgente'],'prio',n.prio)+
+    ((ST.data.equipe||[]).length?'<label>Direcionar para (opcional)</label><select id="cp-tec" class="cp-escolha" onchange="CAMPO.novo.tec=this.value"><option value="">Toda a equipe</option>'+(ST.data.equipe||[]).map(function(e){return '<option value="'+esc(e.nome)+'"'+(n.tec===e.nome?' selected':'')+'>'+esc(e.nome)+'</option>';}).join('')+'</select>':'')+
     '<label>Descrição</label><textarea id="cp-desc" rows="3" placeholder="O que está acontecendo?" oninput="CAMPO.novo.desc=this.value">'+esc(n.desc)+'</textarea>'+
     '<label>Fotos</label><div class="cp-fotos">'+CAMPO.fotosNovo.map(function(u,i){return '<div class="cp-th"><img src="'+u+'" alt="Foto"><button onclick="CAMPO.fotosNovo.splice('+i+',1);campoRender()" aria-label="Remover foto">×</button></div>';}).join('')+
       '<label class="cp-addf"><i class="ti ti-camera-plus"></i><input type="file" accept="image/*" capture="environment" multiple style="display:none" onchange="campoFotoNova(this)"></label></div>'+
@@ -4690,11 +4691,12 @@ async function campoFotoNova(inp){
 }
 function campoEnviarNovo(){
   var n=CAMPO.novo; var loc=(document.getElementById('cp-local')||{}).value||n.local;
+  n.tec=(document.getElementById('cp-tec')||{}).value||n.tec||'';
   n.local=String(loc||'').trim(); n.desc=((document.getElementById('cp-desc')||{}).value||n.desc||'').trim();
   if(!n.local){ alert('Informe o '+(n.tipo==='apartamento'?'apartamento':'local')+'.'); return; }
   if(!n.area){ alert('Escolha a área técnica.'); return; }
   var id=uid(), agora=new Date().toISOString();
-  var chamado={id:id,titulo:'',tipoLocal:n.tipo,local:n.local,areaTecnica:n.area,prioridade:n.prio,descricao:n.desc,status:'Aberto',criadoEm:agora,criadoPor:ST.user,reaberturas:0,tecnico:null,fotos:'[]'};
+  var chamado={id:id,titulo:'',tipoLocal:n.tipo,local:n.local,areaTecnica:n.area,prioridade:n.prio,descricao:n.desc,status:'Aberto',criadoEm:agora,criadoPor:ST.user,reaberturas:0,tecnico:n.tec||null,fotos:'[]'};
   var pts={usuario_id:ST.user,usuario_nome:ST.user,tipo:'chamado_aberto',descricao:'Chamado aberto - '+n.local+' ('+n.area+')',pontos:campoPts('chamado_aberto',3),referencia:id};
   ST.data.chamados.unshift(Object.assign({},chamado,{_pend:true,_fotosPend:CAMPO.fotosNovo.length}));
   campoEnfileirar('novoChamado',{chamado:chamado,pts:pts});
