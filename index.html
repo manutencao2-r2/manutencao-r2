@@ -529,7 +529,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-12-09.1';
+var R2_VERSAO = '2026-12-10.1';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -816,7 +816,7 @@ async function getAll(){
     var dias=[],doms=[];
     try{dias=JSON.parse(m.diasFolga||'[]');}catch(e){}
     try{doms=JSON.parse(m.domingosFolga||'[]');}catch(e){}
-    return {id:m.id,nome:m.nome,cargo:m.cargo,turno:m.turno,diasFolga:dias,domingosFolga:doms,status:m.status};
+    return {id:m.id,nome:m.nome,cargo:m.cargo,turno:m.turno,diasFolga:dias,domingosFolga:doms,status:m.status,usuario_id:m.usuario_id||''};
   });
 
   // Parse config
@@ -953,7 +953,7 @@ async function saveEquipe(d){
     var m=lista[j];
     await sbPost('equipe',{id:m.id||uid(),nome:m.nome||'',cargo:m.cargo||'',
       turno:m.turno||'manha',diasFolga:JSON.stringify(m.diasFolga||[]),
-      domingosFolga:JSON.stringify(m.domingosFolga||[]),status:m.status||'ativo'});
+      domingosFolga:JSON.stringify(m.domingosFolga||[]),status:m.status||'ativo',usuario_id:m.usuario_id||null});
   }
   return {ok:true};
 }
@@ -2545,6 +2545,7 @@ function renderEqConteudo() {
       return '<div class="colab"><div class="ac"><button class="btn sm sec" onclick="abrirEqForm(\''+c.id+'\')"><i class="ti ti-pencil"></i></button><button class="btn sm danger" onclick="delColab(\''+c.id+'\')"><i class="ti ti-trash"></i></button></div>'+
         '<div class="nome">'+esc(c.nome||'')+'</div>'+
         '<div class="meta">'+esc(c.cargo||'-')+' - <span class="tb-badge '+tc+'">'+esc(c.turno||'-')+'</span></div>'+
+        (function(){ var u=(ST.data.usuarios||[]).find(function(x){return x.id===c.usuario_id;}); return '<div class="meta" style="margin-top:2px">'+(u?'<i class="ti ti-bell-ringing"></i> Alertas na conta '+esc(u.nome):'<span style="color:#b45309"><i class="ti ti-bell-off"></i> Sem conta ligada: não recebe chamados direcionados</span>')+'</div>'; })()+
         '<div class="folgas">'+dias.map(function(d){return '<span class="fp">'+DIAS[d]+'</span>';}).join('')+doms.map(function(n){return '<span class="fp" style="background:#cfe8d9;color:#1f7a3a">'+n+'o Dom</span>';}).join('')+(!dias.length&&!doms.length?'<span style="color:#6b7770;font-size:12px">Sem dia fixo</span>':'')+'</div></div>';
     }).join('')+'</div>':'<div class="card" style="color:#6b7770;text-align:center;padding:28px">Nenhum colaborador.</div>');
 }
@@ -2556,7 +2557,9 @@ function abrirEqForm(id){
   var dmh=[1,2,3,4,5].map(function(n){return '<label><input type="checkbox" data-dom="'+n+'"'+((m.domingosFolga||[]).indexOf(n)>=0?' checked':'')+'>'+n+'o</label>';}).join('');
   openModal(ed?'Editar colaborador':'Novo colaborador',
     '<div class="form-grid"><div><label>Nome</label><input id="en" value="'+esc(m.nome||'')+'"></div><div><label>Cargo</label><input id="ec" value="'+esc(m.cargo||'')+'"></div>'+
-    '<div><label>Turno</label><select id="et">'+['manha','tarde','noite'].map(function(t){return '<option'+(m.turno===t?' selected':'')+'>'+t+'</option>';}).join('')+'</select></div></div>'+
+    '<div><label>Turno</label><select id="et">'+['manha','tarde','noite'].map(function(t){return '<option'+(m.turno===t?' selected':'')+'>'+t+'</option>';}).join('')+'</select></div>'+
+    '<div><label>Conta no sistema (recebe os alertas)</label><select id="eu"><option value="">Sem conta</option>'+(ST.data.usuarios||[]).slice().sort(function(a,b){return String(a.nome).localeCompare(String(b.nome));}).map(function(u){return '<option value="'+esc(u.id)+'"'+(m.usuario_id===u.id?' selected':'')+'>'+esc(u.nome)+'</option>';}).join('')+'</select></div></div>'+
+    '<div style="font-size:12px;color:#6b7770;margin-top:6px">Chamado direcionado a este técnico toca só no celular em que essa conta entrou.</div>'+
     '<div style="margin-top:10px"><label>Dias fixos de folga</label><div class="ds">'+dh+'</div></div>'+
     '<div style="margin-top:10px"><label>Domingos do mes</label><div class="ds">'+dmh+'</div></div>',
     [{l:'Cancelar',c:'sec',f:closeModal},{l:'Salvar',c:'',f:function(){
@@ -2564,7 +2567,7 @@ function abrirEqForm(id){
       var dias=[],doms=[];
       document.querySelectorAll('[data-dia]').forEach(function(el){if(el.checked)dias.push(Number(el.getAttribute('data-dia')));});
       document.querySelectorAll('[data-dom]').forEach(function(el){if(el.checked)doms.push(Number(el.getAttribute('data-dom')));});
-      var novo={id:ed?ed.id:'',nome:n,cargo:document.getElementById('ec').value,turno:document.getElementById('et').value,diasFolga:dias,domingosFolga:doms,status:'ativo'};
+      var novo={id:ed?ed.id:'',nome:n,cargo:document.getElementById('ec').value,turno:document.getElementById('et').value,diasFolga:dias,domingosFolga:doms,status:'ativo',usuario_id:document.getElementById('eu').value||''};
       var lista=ST.data.equipe.slice();
       if(ed){lista=lista.map(function(x){return x.id===ed.id?Object.assign({},x,novo):x;});}else{lista.push(novo);}
       call('saveEquipe',{lista:lista},function(){closeModal();reload();});
