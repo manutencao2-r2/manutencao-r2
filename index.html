@@ -486,6 +486,7 @@ html.r2-noite .kcard.r2-atrasado,html.r2-noite .cp-card.r2-atrasado,html.r2-noit
 @keyframes r2PiscaN{0%,100%{box-shadow:0 0 0 0 rgba(231,76,60,0)}50%{box-shadow:0 0 0 3px rgba(231,76,60,.6)}}
 html.r2-noite .kcard.r2-atrasado,html.r2-noite .cp-card.r2-atrasado,html.r2-noite .r2-at.r2-atrasado,html.r2-noite .r2-pisca-kpi{animation-name:r2PiscaN}
 .r2-ck-ord{display:inline-flex;gap:2px}.r2-ck-ord .btn{padding:4px 6px}.r2-ck-ord .btn[disabled]{opacity:.35;cursor:default}.r2-ck-dica{font-size:12px;color:#6b7770;margin:0 0 8px;display:flex;align-items:center;gap:5px}
+.r2-ck-quem{font-size:11px;color:#6b7770;margin-top:2px}
 </style>
 
 <style id="r2-nav">
@@ -597,7 +598,7 @@ var R2_NOME = R2_INFO ? R2_INFO.nome : 'Regional 2 Laghetto';
 function R2K(k){ return 'r2_' + R2_HOTEL + '_' + k; }
 /* Versao publicada. A cada publicacao este numero muda; quem estiver com a
    versao antiga em cache recarrega sozinho. */
-var R2_VERSAO = '2026-12-10.4';
+var R2_VERSAO = '2026-12-15.1';
 function r2VerificarVersao(){
   if(location.protocol==='file:') return;
   var url=location.href.split('#')[0];
@@ -2279,8 +2280,55 @@ function ckRef(t){
 }
 function ckKey(tipo,ref){return R2K('ck_'+tipo+'_'+ref);}
 function ckLoad(tipo,ref){
-  try{return JSON.parse(localStorage.getItem(ckKey(tipo,ref))||'{}');}catch(e){return {};}
+  // estado do banco (vale para todos os aparelhos) + marcações deste aparelho ainda a caminho
+  var est={};
+  (ST.data&&ST.data.checklist||[]).forEach(function(r){
+    if(r.tipo===tipo&&String(r.data||'').slice(0,10)===ref){
+      var c=r.concluido===true||r.concluido==='sim'||r.concluido==='true';
+      est[r.itemId]={c:c,p:c?(r.concluidoPor||''):'',t:c?(r.concluidoEm||''):''};
+    }
+  });
+  var pend=r2CkPend(tipo,ref), agora=Date.now();
+  Object.keys(pend).forEach(function(id){ if(agora-(pend[id].m||0)<10*60000) est[id]={c:pend[id].c,p:pend[id].p,t:pend[id].t}; });
+  return est;
 }
+function r2CkPKey(tipo,ref){ return R2K('ckp_'+tipo+'_'+ref); }
+function r2CkPend(tipo,ref){ try{ return JSON.parse(localStorage.getItem(r2CkPKey(tipo,ref))||'{}'); }catch(e){ return {}; } }
+function r2CkMarcar(tipo,ref,id,chk){
+  var agora=new Date().toISOString(), v={c:!!chk,p:chk?ST.user:'',t:chk?agora:'',m:Date.now()};
+  var pend=r2CkPend(tipo,ref); pend[id]=v;
+  try{ localStorage.setItem(r2CkPKey(tipo,ref),JSON.stringify(pend)); }catch(e){}
+  // atualiza a cópia em memória do banco, para a tela já refletir
+  var l=ST.data.checklist||(ST.data.checklist=[]), r=l.find(function(x){return x.tipo===tipo&&String(x.data||'').slice(0,10)===ref&&x.itemId===id;});
+  if(!r){ r={tipo:tipo,itemId:id,data:ref}; l.push(r); }
+  r.concluido=chk?'sim':'nao'; r.concluidoPor=v.p; r.concluidoEm=v.t||null;
+  campoEnfileirar('checklist',{tipo:tipo,itemId:id,data:ref,concluido:!!chk,concluidoPor:v.p,concluidoEm:v.t||null});
+}
+// busca no banco o checklist atual (diário, semanal e mensal) para ver o que os colegas marcaram
+var R2CK_BUSCA=0;
+async function r2CkAtualizar(forcar){
+  if(!forcar&&Date.now()-R2CK_BUSCA<20000) return;
+  R2CK_BUSCA=Date.now();
+  try{
+    var refs=['diario','semanal','mensal'].map(function(t){return ckRef(t);});
+    var rows=await sbGet('checklist?select=*&data=in.('+refs.map(encodeURIComponent).join(',')+')');
+    if(!Array.isArray(rows)) return;
+    var antes=JSON.stringify((ST.data.checklist||[]).filter(function(r){return refs.indexOf(String(r.data||'').slice(0,10))>=0;}).map(function(r){return r.itemId+r.tipo+r.concluido;}).sort());
+    ST.data.checklist=(ST.data.checklist||[]).filter(function(r){return refs.indexOf(String(r.data||'').slice(0,10))<0;}).concat(rows);
+    var depois=JSON.stringify(rows.map(function(r){return r.itemId+r.tipo+r.concluido;}).sort());
+    if(antes!==depois){
+      if(ST.page==='checklists'&&typeof render==='function'&&!document.querySelector('#mroot .modal')) render();
+      if(typeof CAMPO!=='undefined'&&CAMPO.aba==='checklist'&&typeof campoRender==='function') campoRender();
+    }
+  }catch(e){}
+}
+setInterval(function(){
+  try{
+    if(document.visibilityState!=='visible'||!ST.data) return;
+    var naTela=ST.page==='checklists'||(typeof CAMPO!=='undefined'&&CAMPO.aba==='checklist');
+    if(naTela) r2CkAtualizar();
+  }catch(e){}
+},5000);
 function ckSalvar(tipo,ref,estado){
   try{localStorage.setItem(ckKey(tipo,ref),JSON.stringify(estado));}catch(e){}
   call('saveChecklistLote',{lista:Object.keys(estado).map(function(id){
@@ -2292,7 +2340,7 @@ function renderCk() {
   var tipos=[['diario','Diario'],['semanal','Semanal'],['mensal','Mensal']];
   var itens=(ST.data.checklistItens||[]).filter(function(i){return i.tipo===ST.ckTab;});
   var ref=ckRef(ST.ckTab);
-  var est=ckLoad(ST.ckTab,ref);
+  var est=ckLoad(ST.ckTab,ref); r2CkAtualizar();
   function done(id){return !!(est[id]&&est[id].c);}
   var tot=itens.length, fet=itens.filter(function(i){return done(i.id);}).length;
   var pct=tot?Math.round(fet*100/tot):0;
@@ -2308,7 +2356,7 @@ function renderCk() {
     var d=done(it.id);
     return '<div class="ck-item'+(d?' done':'')+'" data-iid="'+it.id+'">'+
       '<input type="checkbox"'+(d?' checked':'')+' data-ckid="'+it.id+'" onchange="togCkEl(this)">'+
-      '<div class="txt">'+esc(it.texto)+'</div>'+
+      '<div class="txt">'+esc(it.texto)+(d&&est[it.id].p?'<div class="r2-ck-quem"><i class="ti ti-user-check"></i> '+esc(est[it.id].p)+(est[it.id].t?' · '+new Date(est[it.id].t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'')+'</div>':'')+'</div>'+
       (isAdmin()&&itens.length>1?'<span class="r2-ck-ord"><button class="btn sm sec" title="Subir" aria-label="Subir item" '+(ix===0?'disabled':'')+' onclick="r2CkMover(\''+it.id+'\',-1)"><i class="ti ti-chevron-up"></i></button><button class="btn sm sec" title="Descer" aria-label="Descer item" '+(ix===itens.length-1?'disabled':'')+' onclick="r2CkMover(\''+it.id+'\',1)"><i class="ti ti-chevron-down"></i></button></span>':'')+
       (isAdmin()?'<button class="btn sm sec" data-ckid="'+it.id+'" onclick="editCkItemEl(this)" title="Editar item"><i class="ti ti-pencil"></i></button>':'')+
       '<button class="btn sm danger" data-ckid="'+it.id+'" onclick="delCkItemEl(this)"><i class="ti ti-trash"></i></button>'+
@@ -2372,33 +2420,8 @@ function togCk(id,chk){
     if(cb) cb.checked=!chk;
     return;
   }
-  var ref=ckRef(ST.ckTab);
-  // Ler estado atual do localStorage
-  var est=ckLoad(ST.ckTab,ref);
-  if(chk){
-    est[id]={c:true,p:ST.user,t:new Date().toISOString()};
-  } else {
-    delete est[id];
-  }
-  // Salvar de volta no localStorage IMEDIATAMENTE
-  try{localStorage.setItem(ckKey(ST.ckTab,ref),JSON.stringify(est));}catch(e){}
-  // Atualizar visual sem re-render
-  var row=document.querySelector('[data-iid="'+id+'"]');
-  if(row) row.classList.toggle('done',chk);
-  var itens=ST.data.checklistItens.filter(function(i){return i.tipo===ST.ckTab;});
-  var fet=Object.keys(est).filter(function(k){return est[k]&&est[k].c;}).length;
-  // Contar apenas itens que existem
-  var fet2=itens.filter(function(i){return est[i.id]&&est[i.id].c;}).length;
-  var pct=itens.length?Math.round(fet2*100/itens.length):0;
-  var pb=document.querySelector('.progress span');
-  if(pb) pb.style.width=pct+'%';
-  var pi=document.getElementById('ck-info');
-  if(pi) pi.textContent=fet2+' de '+itens.length+' ('+pct+'%) - '+ref;
-  // Salvar no servidor em background (nao bloqueia UI)
-  call('saveChecklistLote',{lista:Object.keys(est).map(function(k){
-    return {tipo:ST.ckTab,itemId:k,data:ref,concluido:est[k].c,
-            concluidoPor:est[k].p||'',concluidoEm:est[k].t||''};
-  })},null,null);
+  r2CkMarcar(ST.ckTab,ckRef(ST.ckTab),id,chk);
+  render();
 }
 
 function renderCal() {
@@ -4796,8 +4819,7 @@ function campoRegAtiv(nm){
 function campoChecklist(){
   var t=CAMPO.ckTipo, ref=ckRef(t);
   var itens=(ST.data.checklistItens||[]).filter(function(i){return i.tipo===t;});
-  var est=ckLoad(t,ref);
-  (ST.data.checklist||[]).forEach(function(r){ if(r.tipo===t&&r.data===ref&&!(r.itemId in est)) est[r.itemId]={c:r.concluido==='sim',p:r.concluidoPor,t:r.concluidoEm}; });
+  var est=ckLoad(t,ref); r2CkAtualizar();
   var feitos=itens.filter(function(i){return est[i.id]&&est[i.id].c;}).length, pct=itens.length?Math.round(feitos*100/itens.length):0;
   return '<div class="cp-seg">'+[['diario','Diário'],['semanal','Semanal'],['mensal','Mensal']].map(function(x){return '<button class="'+(t===x[0]?'on':'')+'" onclick="CAMPO.ckTipo=\''+x[0]+'\';campoRender()">'+x[1]+'</button>';}).join('')+'</div>'+
     '<div class="cp-card cp-pcard"><div class="cp-row"><span><b>'+feitos+' de '+itens.length+'</b><small>itens verificados</small></span><strong>'+pct+'%</strong></div><div class="cp-prog"><span style="width:'+pct+'%"></span></div></div>'+
@@ -4808,11 +4830,8 @@ function campoChecklist(){
 }
 function campoTogCk(id){
   var t=CAMPO.ckTipo, ref=ckRef(t), est=ckLoad(t,ref);
-  (ST.data.checklist||[]).forEach(function(r){ if(r.tipo===t&&r.data===ref&&!(r.itemId in est)) est[r.itemId]={c:r.concluido==='sim',p:r.concluidoPor,t:r.concluidoEm}; });
   var novo=!(est[id]&&est[id].c);
-  est[id]=novo?{c:true,p:ST.user,t:new Date().toISOString()}:{c:false,p:'',t:''};
-  try{ localStorage.setItem(ckKey(t,ref),JSON.stringify(est)); }catch(e){}
-  campoEnfileirar('checklist',{tipo:t,itemId:id,data:ref,concluido:novo,concluidoPor:novo?ST.user:'',concluidoEm:novo?est[id].t:null});
+  r2CkMarcar(t,ref,id,novo);
   if(navigator.vibrate) navigator.vibrate(30);
   campoRender();
 }
@@ -8193,7 +8212,7 @@ function r2CheckPct(dia){
   if(!itens.length) return null;
   var feitos={};
   (ST.data.checklist||[]).forEach(function(r){ if(r.tipo==='diario'&&String(r.data||'').slice(0,10)===dia&&(r.concluido===true||r.concluido==='true'||r.concluido==='sim')) feitos[r.itemId]=1; });
-  if(dia===todayISO()){ var est=ckLoad('diario',dia); for(var id in est){ if(est[id]&&est[id].c) feitos[id]=1; } }
+  if(dia===todayISO()){ var est=ckLoad('diario',dia); for(var id in est){ if(est[id]&&est[id].c) feitos[id]=1; else delete feitos[id]; } }
   var n=itens.filter(function(x){return feitos[x.id];}).length;
   return Math.round(n*100/itens.length);
 }
