@@ -129,6 +129,9 @@ details.col>.body{padding:0 15px 15px}
 .esc-tbl td.nc.rn{background:#eeeef8}
 .esc-tbl th.we{background:#eef2ee}
 .cell{width:30px;height:30px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.cell.FE{background:#dbe7f7;color:#1d4f91}.cell.AT{background:#fde2e2;color:#b42318}.cell.OU{background:#ececec;color:#555}.cell.X{color:#b8c2bd}
+.cell.aj{box-shadow:inset 0 0 0 2px #1B4332}
+.esc-tbl th.esc-dom{background:#e3efe7}.esc-tbl th.esc-hoje{box-shadow:inset 0 -3px 0 #22C984}
 .cell.T{background:#cfe8d9;color:#1B4332}
 .cell.F{background:#fde2cf;color:#a04000}
 .ativ-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:9px;margin-bottom:16px}
@@ -921,6 +924,7 @@ async function getAll(){
       apartamentosExtras:    cfg.apartamentosExtras    || [],
       atividadesRecorrentes: cfg.atividadesRecorrentes || ATIVIDADES,
       fornecedores:          cfg.fornecedores          || [],
+      escala:                cfg.escala                || {},
       pontuacoes:            cfg.pontuacoes            || {
         chamado_aberto:3, chamado_baixa:5, chamado_media:10,
         chamado_alta:20, chamado_urgente:35,
@@ -2620,45 +2624,6 @@ function enviarPedido(){
 }
 
 
-function renderEqConteudo() {
-  var lista=ST.data.equipe||[];
-  return '<div class="between" style="margin-bottom:12px"><div style="color:#6b7770;font-size:13px">'+lista.length+' colaborador(es)</div>'+(isSupervisor()?'<button class="btn" onclick="abrirEqForm()"><i class="ti ti-user-plus"></i> Adicionar</button>':'')+' </div>'+
-    (lista.length?'<div class="eq-grid">'+lista.map(function(c){
-      var tc=c.turno==='manha'?'tb-manha':c.turno==='tarde'?'tb-tarde':'tb-noite';
-      var dias=c.diasFolga||[],doms=c.domingosFolga||[];
-      return '<div class="colab"><div class="ac"><button class="btn sm sec" onclick="abrirEqForm(\''+c.id+'\')"><i class="ti ti-pencil"></i></button><button class="btn sm danger" onclick="delColab(\''+c.id+'\')"><i class="ti ti-trash"></i></button></div>'+
-        '<div class="nome">'+esc(c.nome||'')+'</div>'+
-        '<div class="meta">'+esc(c.cargo||'-')+' - <span class="tb-badge '+tc+'">'+esc(c.turno||'-')+'</span></div>'+
-        (function(){ var u=(ST.data.usuarios||[]).find(function(x){return x.id===c.usuario_id;}); return '<div class="meta" style="margin-top:2px">'+(u?'<i class="ti ti-bell-ringing"></i> Alertas na conta '+esc(u.nome):'<span style="color:#b45309"><i class="ti ti-bell-off"></i> Sem conta ligada: não recebe chamados direcionados</span>')+'</div>'; })()+
-        '<div class="folgas">'+dias.map(function(d){return '<span class="fp">'+DIAS[d]+'</span>';}).join('')+doms.map(function(n){return '<span class="fp" style="background:#cfe8d9;color:#1f7a3a">'+n+'o Dom</span>';}).join('')+(!dias.length&&!doms.length?'<span style="color:#6b7770;font-size:12px">Sem dia fixo</span>':'')+'</div></div>';
-    }).join('')+'</div>':'<div class="card" style="color:#6b7770;text-align:center;padding:28px">Nenhum colaborador.</div>');
-}
-function abrirEqForm(id){
-  var eq=ST.data.equipe||[], ed=null;
-  for(var i=0;i<eq.length;i++){if(eq[i].id===id){ed=eq[i];break;}}
-  var m=ed||{nome:'',cargo:'',turno:'manha',diasFolga:[],domingosFolga:[],status:'ativo'};
-  var dh=DIAS.map(function(d,i){return '<label><input type="checkbox" data-dia="'+i+'"'+((m.diasFolga||[]).indexOf(i)>=0?' checked':'')+'>'+d+'</label>';}).join('');
-  var dmh=[1,2,3,4,5].map(function(n){return '<label><input type="checkbox" data-dom="'+n+'"'+((m.domingosFolga||[]).indexOf(n)>=0?' checked':'')+'>'+n+'o</label>';}).join('');
-  openModal(ed?'Editar colaborador':'Novo colaborador',
-    '<div class="form-grid"><div><label>Nome</label><input id="en" value="'+esc(m.nome||'')+'"></div><div><label>Cargo</label><input id="ec" value="'+esc(m.cargo||'')+'"></div>'+
-    '<div><label>Turno</label><select id="et">'+['manha','tarde','noite'].map(function(t){return '<option'+(m.turno===t?' selected':'')+'>'+t+'</option>';}).join('')+'</select></div>'+
-    '<div><label>Conta no sistema (recebe os alertas)</label><select id="eu"><option value="">Sem conta</option>'+(ST.data.usuarios||[]).slice().sort(function(a,b){return String(a.nome).localeCompare(String(b.nome));}).map(function(u){return '<option value="'+esc(u.id)+'"'+(m.usuario_id===u.id?' selected':'')+'>'+esc(u.nome)+'</option>';}).join('')+'</select></div></div>'+
-    '<div style="font-size:12px;color:#6b7770;margin-top:6px">Chamado direcionado a este técnico toca só no celular em que essa conta entrou.</div>'+
-    '<div style="margin-top:10px"><label>Dias fixos de folga</label><div class="ds">'+dh+'</div></div>'+
-    '<div style="margin-top:10px"><label>Domingos do mes</label><div class="ds">'+dmh+'</div></div>',
-    [{l:'Cancelar',c:'sec',f:closeModal},{l:'Salvar',c:'',f:function(){
-      var n=document.getElementById('en').value.trim();if(!n){alert('Informe o nome');return;}
-      var dias=[],doms=[];
-      document.querySelectorAll('[data-dia]').forEach(function(el){if(el.checked)dias.push(Number(el.getAttribute('data-dia')));});
-      document.querySelectorAll('[data-dom]').forEach(function(el){if(el.checked)doms.push(Number(el.getAttribute('data-dom')));});
-      var novo={id:ed?ed.id:'',nome:n,cargo:document.getElementById('ec').value,turno:document.getElementById('et').value,diasFolga:dias,domingosFolga:doms,status:'ativo',usuario_id:document.getElementById('eu').value||''};
-      var lista=ST.data.equipe.slice();
-      if(ed){lista=lista.map(function(x){return x.id===ed.id?Object.assign({},x,novo):x;});}else{lista.push(novo);}
-      call('saveEquipe',{lista:lista},function(){closeModal();reload();});
-    }}]);
-}
-function delColab(id){if(!confirm('Excluir?'))return;call('saveEquipe',{lista:ST.data.equipe.filter(function(x){return x.id!==id;})},reload);}
-
 function renderEsc() {
   // Abas: Equipe | Escala
   var escTab=ST.escTab||'escala';
@@ -2674,40 +2639,376 @@ function setEscTab(el){
   ST.escTab=id.indexOf('equipe')>=0?'equipe':'escala';
   render();
 }
+/* ==== ESCALA DE FOLGA: 5x2 fixa, 5x2 aleatoria e 12x36 ====
+ * Guardado em config.escala (por hotel):
+ *  membros: {id:{regime:'fixa'|'aleatoria'|'12x36', p12inicio:'AAAA-MM-DD', p12turno:'dia'|'noite', ficaSemDom:0-6}}
+ *  minimos: {manha:[7], tarde:[7], noite:[7]}   (indice 0 = domingo)
+ *  geradas: {id:['AAAA-MM-DD',...]}   folgas sorteadas da 5x2 aleatoria
+ *  ajustes: {'AAAA-MM-DD':{id:'T'|'F'|'FE'|'AT'|'OU'}}
+ * Semana: domingo a sabado. 5x2: 2 folgas por semana; 1 domingo por mes (domingo + 1 dia naquela semana).
+ * 12x36 de dia conta na manha e na tarde; de noite conta na noite. */
+var ESC_TURNOS=['manha','tarde','noite'];
+var ESC_TURNO_NOME={manha:'Manhã',tarde:'Tarde',noite:'Noite'};
+var ESC_AJ_NOME={T:'Trabalho',F:'Folga',FE:'Férias',AT:'Atestado',OU:'Outro afastamento'};
+
+function escCfg(){
+  var c=JSON.parse(JSON.stringify((ST.data.config&&ST.data.config.escala)||{}));
+  return {membros:c.membros||{},minimos:c.minimos||{},geradas:c.geradas||{},ajustes:c.ajustes||{}};
+}
+function escSalvar(e,cb){
+  // guarda so os ultimos ~4 meses de folgas sorteadas e ajustes
+  var lim=addDays(todayISO(),-130);
+  var g={};Object.keys(e.geradas||{}).forEach(function(id){g[id]=(e.geradas[id]||[]).filter(function(d){return d>=lim;});});
+  var a={};Object.keys(e.ajustes||{}).forEach(function(d){if(d>=lim&&Object.keys(e.ajustes[d]||{}).length)a[d]=e.ajustes[d];});
+  var novo={membros:e.membros||{},minimos:e.minimos||{},geradas:g,ajustes:a};
+  ST.data.config.escala=novo;
+  call('saveConfig',{config:{escala:novo}},function(){if(cb)cb();});
+}
+function escRegime(c,e){var m=(e||escCfg()).membros[c.id]||{};return m.regime||'fixa';}
+function escDow(iso){return new Date(iso+'T00:00:00').getDay();}
+function escNumDomingo(iso){return Math.ceil(Number(iso.slice(8,10))/7);}
+function escDomingoDaSemana(iso){return addDays(iso,-escDow(iso));}
+function escDomingosDoMes(y,m){var r=[],nd=new Date(y,m+1,0).getDate();for(var d=1;d<=nd;d++){var iso=y+'-'+pad(m+1)+'-'+pad(d);if(escDow(iso)===0)r.push(iso);}return r;}
+
+/* Estado de uma pessoa num dia, antes dos ajustes: 'T', 'F' ou '' (fora do 12x36) */
+function escBase(c,iso,e){
+  var reg=escRegime(c,e), mb=e.membros[c.id]||{};
+  if(reg==='12x36'){
+    if(!mb.p12inicio||iso<mb.p12inicio) return '';
+    var dias=Math.round((new Date(iso+'T00:00:00')-new Date(mb.p12inicio+'T00:00:00'))/86400000);
+    return dias%2===0?'T':'F';
+  }
+  if(reg==='aleatoria') return (e.geradas[c.id]||[]).indexOf(iso)>=0?'F':'T';
+  // 5x2 fixa
+  var dw=escDow(iso), dom=(c.domingosFolga||[])[0], fixos=(c.diasFolga||[]).filter(function(x){return x>0;});
+  if(dw===0) return (dom&&escNumDomingo(iso)===dom)?'F':'T';
+  if(fixos.indexOf(dw)<0) return 'T';
+  var sd=escDomingoDaSemana(iso);
+  if(dom&&escNumDomingo(sd)===dom){
+    var fica=(mb.ficaSemDom!=null&&fixos.indexOf(mb.ficaSemDom)>=0)?mb.ficaSemDom:fixos.slice().sort()[0];
+    return dw===fica?'F':'T';
+  }
+  return 'F';
+}
+function escEstado(c,iso,e){
+  var aj=(e.ajustes[iso]||{})[c.id];
+  if(aj) return aj;
+  return escBase(c,iso,e);
+}
+function escTurnosDe(c,e){
+  if(escRegime(c,e)==='12x36') return ((e.membros[c.id]||{}).p12turno==='noite')?['noite']:['manha','tarde'];
+  return [c.turno||'manha'];
+}
+function escMinimo(e,turno,dw){var v=(e.minimos[turno]||[])[dw];return Number(v)||0;}
+function escAtivos(){return (ST.data.equipe||[]).filter(function(c){return (c.status||'ativo')==='ativo';});}
+function escCobertura(iso,e,eq){
+  var r={manha:0,tarde:0,noite:0};
+  eq.forEach(function(c){if(escEstado(c,iso,e)==='T') escTurnosDe(c,e).forEach(function(t){r[t]++;});});
+  return r;
+}
+
+/* ---- Gerar a escala aleatoria do mes ---- */
+function escEmbaralhar(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+function escGerarMes(y,m,e){
+  var eq=escAtivos(), ale=eq.filter(function(c){return escRegime(c,e)==='aleatoria';});
+  if(!ale.length) return {n:0};
+  var doms=escDomingosDoMes(y,m);
+  var semanas=doms.slice();
+  var dia1=y+'-'+pad(m+1)+'-01';
+  if(escDow(dia1)!==0) semanas.unshift(escDomingoDaSemana(dia1));
+  // apaga o que ja tinha sido sorteado nessas semanas (a primeira so se for do proprio mes)
+  ale.forEach(function(c){
+    var lst=e.geradas[c.id]||[];
+    e.geradas[c.id]=lst.filter(function(d){
+      var sd=escDomingoDaSemana(d);
+      if(sd===semanas[0]&&sd<dia1){
+        return true; // semana que comeca no mes anterior: mantem o que ja existe
+      }
+      return semanas.indexOf(sd)<0;
+    });
+  });
+  function folga(c,iso){if(!e.geradas[c.id])e.geradas[c.id]=[];if(e.geradas[c.id].indexOf(iso)<0)e.geradas[c.id].push(iso);}
+  function sobra(iso,turno){return escCobertura(iso,e,eq)[turno]-escMinimo(e,turno,escDow(iso));}
+  function afastado(c,iso){var a=(e.ajustes[iso]||{})[c.id];return a==='FE'||a==='AT'||a==='OU';}
+  // 1. um domingo do mes para cada pessoa, onde sobra mais gente no turno dela
+  var domDe={};
+  escEmbaralhar(ale.slice()).forEach(function(c){
+    var t=escTurnosDe(c,e)[0], melhor=null, mv=-1e9;
+    escEmbaralhar(doms.slice()).forEach(function(d){
+      if(afastado(c,d)) return;
+      var v=sobra(d,t); if(v>mv){mv=v;melhor=d;}
+    });
+    if(melhor){domDe[c.id]=melhor;folga(c,melhor);}
+  });
+  // 2. completa 2 folgas por semana, de segunda a sabado, onde sobra mais gente
+  semanas.forEach(function(sd){
+    escEmbaralhar(ale.slice()).forEach(function(c){
+      var t=escTurnosDe(c,e)[0], dias=[];
+      for(var k=0;k<7;k++) dias.push(addDays(sd,k));
+      if(dias.some(function(d){return afastado(c,d);})) return;
+      var ja=dias.filter(function(d){return escEstado(c,d,e)==='F';}).length;
+      var falta=2-ja;
+      var cand=escEmbaralhar(dias.slice(1)).filter(function(d){return escEstado(c,d,e)!=='F';});
+      // nao deixa passar de 6 dias seguidos: conta quantos dias ja vem trabalhando antes da semana
+      var run=0,x=addDays(sd,-1);
+      while(run<7&&escEstado(c,x,e)==='T'){run++;x=addDays(x,-1);}
+      var temGeradoAntes=(e.geradas[c.id]||[]).some(function(g){return g<sd;});
+      if(!temGeradoAntes) run=0;
+      function primeiraFolga(){for(var k=0;k<7;k++){if(escEstado(c,dias[k],e)==='F')return k;}return 7;}
+      while(falta>0&&cand.length){
+        var limite=6-run, pf=primeiraFolga(), lista=cand;
+        if(pf>limite){var dentro=cand.filter(function(d){return dias.indexOf(d)<=limite;});if(dentro.length)lista=dentro;}
+        lista.sort(function(a,b){return sobra(b,t)-sobra(a,t);});
+        var d=lista[0]; cand.splice(cand.indexOf(d),1); folga(c,d); falta--;
+      }
+    });
+  });
+  return {n:ale.length};
+}
+
+/* tenta varias vezes e fica com a escala que tem menos avisos */
+function escGerarMelhor(y,m){
+  var melhor=null, mv=1e9, n=0;
+  for(var i=0;i<40;i++){
+    var e=escCfg(), r=escGerarMes(y,m,e); n=r.n; if(!n) break;
+    var v=escAvisos(y,m,e).length;
+    if(v<mv){mv=v;melhor=e;} if(v===0) break;
+  }
+  return {n:n,e:melhor};
+}
+
+/* ---- Avisos para o lider ---- */
+function escAvisos(y,m,e){
+  var eq=escAtivos(), av=[], nd=new Date(y,m+1,0).getDate();
+  var dia1=y+'-'+pad(m+1)+'-01', diaN=y+'-'+pad(m+1)+'-'+pad(nd);
+  var doms=escDomingosDoMes(y,m);
+  // cobertura minima
+  for(var d=1;d<=nd;d++){
+    var iso=y+'-'+pad(m+1)+'-'+pad(d), cob=escCobertura(iso,e,eq), dw=escDow(iso);
+    ESC_TURNOS.forEach(function(t){var mi=escMinimo(e,t,dw);if(mi&&cob[t]<mi)av.push({t:'cob',txt:'Dia '+d+' ('+DIAS[dw]+'), '+ESC_TURNO_NOME[t]+': '+cob[t]+' de '+mi+' pessoas no mínimo'});});
+  }
+  eq.forEach(function(c){
+    var reg=escRegime(c,e), mb=e.membros[c.id]||{};
+    if(reg==='12x36'){
+      if(!mb.p12inicio) av.push({t:'cad',txt:c.nome+': 12x36 sem a data do primeiro plantão'});
+      // dois plantoes seguidos por causa de ajuste
+      for(var d2=1;d2<nd;d2++){
+        var a=y+'-'+pad(m+1)+'-'+pad(d2), b=addDays(a,1);
+        if(escEstado(c,a,e)==='T'&&escEstado(c,b,e)==='T'){av.push({t:'reg',txt:c.nome+': plantões seguidos em '+d2+' e '+(d2+1)});break;}
+      }
+      return;
+    }
+    if(reg==='fixa'){
+      var fx=(c.diasFolga||[]).filter(function(x){return x>0;});
+      if(fx.length!==2||!(c.domingosFolga||[]).length) av.push({t:'cad',txt:c.nome+': folga fixa incompleta (escolha 2 dias da semana e 1 domingo)'});
+    }
+    if(reg==='aleatoria'&&!(e.geradas[c.id]||[]).some(function(d){return d>=dia1&&d<=diaN;})) av.push({t:'cad',txt:c.nome+': escala aleatória ainda não gerada para este mês'});
+    // domingos de folga no mes
+    var df=doms.filter(function(d){return escEstado(c,d,e)==='F';}).length;
+    var afast=doms.filter(function(d){var s=escEstado(c,d,e);return s==='FE'||s==='AT'||s==='OU';}).length;
+    if(!afast&&df!==1) av.push({t:'reg',txt:c.nome+': '+df+' domingos de folga no mês (o certo é 1)'});
+    // 2 folgas por semana (semana de domingo a sabado), ignorando semanas com afastamento
+    var sd=escDomingoDaSemana(dia1);
+    while(sd<=diaN){
+      var dias=[];for(var k=0;k<7;k++)dias.push(addDays(sd,k));
+      var est=dias.map(function(x){return escEstado(c,x,e);});
+      if(!est.some(function(s){return s==='FE'||s==='AT'||s==='OU';})){
+        var nf=est.filter(function(s){return s==='F';}).length;
+        if(nf!==2) av.push({t:'reg',txt:c.nome+': '+nf+' folga(s) na semana de '+sd.slice(8,10)+'/'+sd.slice(5,7)+' (o certo são 2)'});
+      }
+      sd=addDays(sd,7);
+    }
+    // mais de 6 dias seguidos trabalhando
+    var seq=0,ini=dia1;
+    for(var x=ini;x<=diaN;x=addDays(x,1)){
+      if(escEstado(c,x,e)==='T'){seq++;if(seq===7&&x>=dia1){av.push({t:'reg',txt:c.nome+': 7 dias seguidos trabalhando até '+x.slice(8,10)+'/'+x.slice(5,7)});}}else seq=0;
+    }
+  });
+  return av;
+}
+
+/* ---- Tela: Equipe ---- */
+function escRegimeTxt(c,e){
+  var reg=escRegime(c,e), mb=e.membros[c.id]||{};
+  if(reg==='12x36') return '12x36 '+(mb.p12turno==='noite'?'noite':'dia');
+  if(reg==='aleatoria') return '5x2 aleatória';
+  return '5x2 fixa';
+}
+function renderEqConteudo() {
+  var lista=ST.data.equipe||[], e=escCfg();
+  return '<div class="between" style="margin-bottom:12px"><div style="color:#6b7770;font-size:13px">'+lista.length+' colaborador(es)</div>'+(isSupervisor()?'<button class="btn" onclick="abrirEqForm()"><i class="ti ti-user-plus"></i> Adicionar</button>':'')+' </div>'+
+    (lista.length?'<div class="eq-grid">'+lista.map(function(c){
+      var reg=escRegime(c,e), mb=e.membros[c.id]||{};
+      var tc=c.turno==='manha'?'tb-manha':c.turno==='tarde'?'tb-tarde':'tb-noite';
+      var turnoTxt=reg==='12x36'?(mb.p12turno==='noite'?'noite':'dia'):(c.turno||'-');
+      var dias=(c.diasFolga||[]).filter(function(x){return x>0;}),doms=c.domingosFolga||[];
+      var folgasHtml='';
+      if(reg==='fixa') folgasHtml=dias.map(function(d){return '<span class="fp">'+DIAS[d]+'</span>';}).join('')+doms.slice(0,1).map(function(n){return '<span class="fp" style="background:#cfe8d9;color:#1f7a3a">'+n+'º Dom</span>';}).join('')+(!dias.length&&!doms.length?'<span style="color:#6b7770;font-size:12px">Folgas não definidas</span>':'');
+      else if(reg==='aleatoria') folgasHtml='<span style="color:#6b7770;font-size:12px">Folgas sorteadas na escala do mês</span>';
+      else folgasHtml='<span style="color:#6b7770;font-size:12px">'+(mb.p12inicio?'Primeiro plantão em '+mb.p12inicio.split('-').reverse().join('/'):'Falta a data do primeiro plantão')+'</span>';
+      return '<div class="colab">'+(isSupervisor()?'<div class="ac"><button class="btn sm sec" onclick="abrirEqForm(\''+c.id+'\')"><i class="ti ti-pencil"></i></button><button class="btn sm danger" onclick="delColab(\''+c.id+'\')"><i class="ti ti-trash"></i></button></div>':'')+
+        '<div class="nome">'+esc(c.nome||'')+'</div>'+
+        '<div class="meta">'+esc(c.cargo||'-')+' - <span class="tb-badge '+tc+'">'+esc(turnoTxt)+'</span> <span class="tb-badge" style="background:#eef2ee;color:#1B4332">'+esc(escRegimeTxt(c,e))+'</span></div>'+
+        (function(){ var u=(ST.data.usuarios||[]).find(function(x){return x.id===c.usuario_id;}); return '<div class="meta" style="margin-top:2px">'+(u?'<i class="ti ti-bell-ringing"></i> Alertas na conta '+esc(u.nome):'<span style="color:#b45309"><i class="ti ti-bell-off"></i> Sem conta ligada: não recebe chamados direcionados</span>')+'</div>'; })()+
+        '<div class="folgas">'+folgasHtml+'</div></div>';
+    }).join('')+'</div>':'<div class="card" style="color:#6b7770;text-align:center;padding:28px">Nenhum colaborador.</div>');
+}
+function abrirEqForm(id){
+  var eq=ST.data.equipe||[], ed=null, e=escCfg();
+  for(var i=0;i<eq.length;i++){if(eq[i].id===id){ed=eq[i];break;}}
+  var m=ed||{nome:'',cargo:'',turno:'manha',diasFolga:[],domingosFolga:[],status:'ativo'};
+  var mb=(ed&&e.membros[ed.id])||{}, reg=ed?escRegime(ed,e):'fixa';
+  var fixos=(m.diasFolga||[]).filter(function(x){return x>0;});
+  var dh=[1,2,3,4,5,6].map(function(i){return '<label><input type="checkbox" data-dia="'+i+'"'+(fixos.indexOf(i)>=0?' checked':'')+' onchange="escFormAtualiza()">'+DIAS[i]+'</label>';}).join('');
+  var dom=(m.domingosFolga||[])[0]||'';
+  openModal(ed?'Editar colaborador':'Novo colaborador',
+    '<div class="form-grid"><div><label>Nome</label><input id="en" value="'+esc(m.nome||'')+'"></div><div><label>Cargo</label><input id="ec" value="'+esc(m.cargo||'')+'"></div>'+
+    '<div><label>Escala</label><select id="ereg" onchange="escFormAtualiza()">'+
+      [['fixa','5x2 com folga fixa'],['aleatoria','5x2 aleatória (o sistema monta)'],['12x36','12x36']].map(function(o){return '<option value="'+o[0]+'"'+(reg===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></div>'+
+    '<div id="ew-turno"><label>Turno</label><select id="et">'+ESC_TURNOS.map(function(t){return '<option value="'+t+'"'+(m.turno===t?' selected':'')+'>'+ESC_TURNO_NOME[t]+'</option>';}).join('')+'</select></div>'+
+    '<div id="ew-p12t"><label>Plantão</label><select id="ep12t"><option value="dia"'+(mb.p12turno!=='noite'?' selected':'')+'>Dia (conta na manhã e na tarde)</option><option value="noite"'+(mb.p12turno==='noite'?' selected':'')+'>Noite</option></select></div>'+
+    '<div id="ew-p12i"><label>Primeiro plantão</label><input type="date" id="ep12i" value="'+esc(mb.p12inicio||'')+'"></div>'+
+    '<div><label>Conta no sistema (recebe os alertas)</label><select id="eu"><option value="">Sem conta</option>'+(ST.data.usuarios||[]).slice().sort(function(a,b){return String(a.nome).localeCompare(String(b.nome));}).map(function(u){return '<option value="'+esc(u.id)+'"'+(m.usuario_id===u.id?' selected':'')+'>'+esc(u.nome)+'</option>';}).join('')+'</select></div></div>'+
+    '<div style="font-size:12px;color:#6b7770;margin-top:6px">Chamado direcionado a este técnico toca só no celular em que essa conta entrou.</div>'+
+    '<div id="ew-fixa">'+
+      '<div style="margin-top:10px"><label>Dias fixos de folga (escolha 2)</label><div class="ds">'+dh+'</div></div>'+
+      '<div class="form-grid" style="margin-top:10px"><div><label>Domingo de folga no mês</label><select id="edom">'+[1,2,3,4].map(function(n){return '<option value="'+n+'"'+(Number(dom)===n?' selected':'')+'>'+n+'º domingo</option>';}).join('')+'</select></div>'+
+      '<div><label>Na semana do domingo, folga também na</label><select id="efica"></select></div></div>'+
+      '<div style="font-size:12px;color:#6b7770;margin-top:6px">Na semana do domingo de folga a pessoa folga o domingo e mais um dia, somando 2 folgas na semana.</div>'+
+    '</div>'+
+    '<div id="ew-ale" style="margin-top:10px;font-size:12px;color:#6b7770">As folgas desta pessoa são sorteadas pelo botão "Gerar escala" na aba Escala de Folga, respeitando o mínimo de pessoas por turno.</div>',
+    [{l:'Cancelar',c:'sec',f:closeModal},{l:'Salvar',c:'',f:function(){
+      var n=document.getElementById('en').value.trim();if(!n){alert('Informe o nome');return;}
+      var rg=document.getElementById('ereg').value;
+      var dias=[];document.querySelectorAll('[data-dia]').forEach(function(el){if(el.checked)dias.push(Number(el.getAttribute('data-dia')));});
+      if(rg==='fixa'&&dias.length!==2){alert('Na folga fixa, escolha exatamente 2 dias da semana.');return;}
+      var p12i=document.getElementById('ep12i').value, p12t=document.getElementById('ep12t').value;
+      if(rg==='12x36'&&!p12i){alert('Informe a data do primeiro plantão.');return;}
+      var turno=rg==='12x36'?(p12t==='noite'?'noite':'manha'):document.getElementById('et').value;
+      var novoId=ed?ed.id:uid();
+      var novo={id:novoId,nome:n,cargo:document.getElementById('ec').value,turno:turno,
+        diasFolga:rg==='fixa'?dias:[],domingosFolga:rg==='fixa'?[Number(document.getElementById('edom').value)]:[],
+        status:'ativo',usuario_id:document.getElementById('eu').value||''};
+      var lista=ST.data.equipe.slice();
+      if(ed){lista=lista.map(function(x){return x.id===ed.id?Object.assign({},x,novo):x;});}else{lista.push(novo);}
+      var ef=document.getElementById('efica');
+      var e2=escCfg(); e2.membros[novoId]={regime:rg,p12inicio:rg==='12x36'?p12i:'',p12turno:rg==='12x36'?p12t:'',ficaSemDom:(rg==='fixa'&&ef&&ef.value!=='')?Number(ef.value):null};
+      call('saveEquipe',{lista:lista},function(){escSalvar(e2,function(){closeModal();reload();});});
+    }}]);
+  ST._escFica=mb.ficaSemDom;
+  escFormAtualiza();
+}
+function escFormAtualiza(){
+  var rg=(document.getElementById('ereg')||{}).value||'fixa';
+  function vis(id,on){var el=document.getElementById(id);if(el)el.style.display=on?'':'none';}
+  vis('ew-turno',rg!=='12x36');vis('ew-p12t',rg==='12x36');vis('ew-p12i',rg==='12x36');vis('ew-fixa',rg==='fixa');vis('ew-ale',rg==='aleatoria');
+  var sel=document.getElementById('efica');if(!sel)return;
+  var atual=sel.value!==''?Number(sel.value):ST._escFica;
+  var dias=[];document.querySelectorAll('[data-dia]').forEach(function(el){if(el.checked)dias.push(Number(el.getAttribute('data-dia')));});
+  sel.innerHTML=dias.length?dias.map(function(d){return '<option value="'+d+'"'+(d===atual?' selected':'')+'>'+DIAS[d]+'</option>';}).join(''):'<option value="">Escolha os 2 dias</option>';
+}
+function delColab(id){if(!confirm('Excluir?'))return;call('saveEquipe',{lista:ST.data.equipe.filter(function(x){return x.id!==id;})},reload);}
+
+/* ---- Tela: Escala do mes ---- */
 function renderEscConteudo() {
-  var y=ST.escY,m=ST.escM,nd=new Date(y,m+1,0).getDate(),eq=ST.data.equipe||[];
+  var y=ST.escY,m=ST.escM,nd=new Date(y,m+1,0).getDate(),eq=escAtivos(),e=escCfg(),sup=isSupervisor();
   var h='<div class="cal-hdr"><button class="btn sec sm" onclick="escNav(-1)"><i class="ti ti-chevron-left"></i></button><h3 style="color:#1B4332">'+MESES[m]+' '+y+'</h3><button class="btn sec sm" onclick="escNav(1)"><i class="ti ti-chevron-right"></i></button></div>';
-  h+='<div class="between" style="margin-bottom:9px">'+
-    '<div style="font-size:12px;color:#6b7770">Ordenado por turno.</div>'+
-    '<button class="btn sec sm" onclick="imprimirEscala()"><i class="ti ti-printer"></i> Imprimir</button>'+
+  var temAle=eq.some(function(c){return escRegime(c,e)==='aleatoria';});
+  h+='<div class="between" style="margin-bottom:9px;flex-wrap:wrap;gap:6px">'+
+    '<div style="font-size:12px;color:#6b7770">Semana de domingo a sábado.'+(sup?' Toque num dia para ajustar (folga, férias, atestado).':'')+'</div>'+
+    '<div style="display:flex;gap:6px;flex-wrap:wrap">'+
+    (sup&&temAle?'<button class="btn sm" onclick="escGerarClique()"><i class="ti ti-arrows-shuffle"></i> Gerar escala</button>':'')+
+    (sup?'<button class="btn sec sm" onclick="escMinimosForm()"><i class="ti ti-users-group"></i> Mínimo por turno</button>':'')+
+    '<button class="btn sec sm" onclick="imprimirEscala()"><i class="ti ti-printer"></i> Imprimir</button></div>'+
     '</div>';
   if(!eq.length) return h+'<div class="card" style="color:#6b7770">Cadastre a equipe primeiro.</div>';
-  var eqOrd=eq.slice().sort(function(a,b){var ta={manha:0,tarde:1,noite:2};return (ta[a.turno]!=null?ta[a.turno]:9)-(ta[b.turno]!=null?ta[b.turno]:9)||String(a.nome).localeCompare(String(b.nome));});
+  var ordT={manha:0,tarde:1,noite:2};
+  var eqOrd=eq.slice().sort(function(a,b){var ta=escTurnosDe(a,e)[0],tb=escTurnosDe(b,e)[0];return (ordT[ta]-ordT[tb])||String(a.nome).localeCompare(String(b.nome));});
+  var isos=[];for(var d=1;d<=nd;d++)isos.push(y+'-'+pad(m+1)+'-'+pad(d));
+  var hoje=todayISO();
   h+='<div class="esc-wrap"><table class="esc-tbl"><thead><tr><th class="nc">Colaborador</th>';
-  for(var d=1;d<=nd;d++){
-    var dw=new Date(y,m,d).getDay();
-    h+='<th'+(dw===0||dw===6?' class="we"':'')+'>'+d+'<br><span style="font-size:9px;font-weight:400;color:#6b7770">'+DIAS[dw]+'</span></th>';
-  }
-  h+='</tr></thead><tbody>';
+  isos.forEach(function(iso,i){var dw=escDow(iso);h+='<th class="'+(dw===0?'we esc-dom':dw===6?'we':'')+(iso===hoje?' esc-hoje':'')+'">'+(i+1)+'<br><span style="font-size:9px;font-weight:400;color:#6b7770">'+DIAS[dw]+'</span></th>';});
+  h+='<th>Folgas</th></tr></thead><tbody>';
   var ta='';
   eqOrd.forEach(function(c){
-    var turno=c.turno||'manha', tc=turno==='manha'?'rm':turno==='tarde'?'rt':'rn';
-    if(turno!==ta){
-      if(ta!=='') h+='<tr><td colspan="'+(nd+1)+'" style="height:2px;background:#E0E8E2;padding:0"></td></tr>';
-      h+='<tr><td colspan="'+(nd+1)+'" style="padding:4px 10px;font-weight:700;font-size:11px;text-transform:uppercase;background:#f5f7f5;color:#1B4332;letter-spacing:.5px">'+turno+'</td></tr>';
-      ta=turno;
+    var turno=escTurnosDe(c,e)[0], tc=turno==='manha'?'rm':turno==='tarde'?'rt':'rn';
+    var grupo=escRegime(c,e)==='12x36'?(turno==='noite'?'noite':'manha'):turno;
+    if(grupo!==ta){
+      if(ta!=='') h+='<tr><td colspan="'+(nd+2)+'" style="height:2px;background:#E0E8E2;padding:0"></td></tr>';
+      h+='<tr><td colspan="'+(nd+2)+'" style="padding:4px 10px;font-weight:700;font-size:11px;background:#f5f7f5;color:#1B4332;text-align:left">'+ESC_TURNO_NOME[grupo]+'</td></tr>';
+      ta=grupo;
     }
-    h+='<tr><td class="nc '+tc+'">'+esc(c.nome||'')+'<div style="font-size:10px;color:#6b7770">'+esc(c.cargo||'')+'</div></td>';
-    for(var dd=1;dd<=nd;dd++){
-      var dw=new Date(y,m,dd).getDay(), fd=c.diasFolga||[], fm=c.domingosFolga||[];
-      var folga=fd.indexOf(dw)>=0||(dw===0&&fm.length&&fm.indexOf(Math.ceil(dd/7))>=0);
-      h+='<td><div class="cell '+(folga?'F':'T')+'">'+(folga?'F':'T')+'</div></td>';
-    }
-    h+='</tr>';
+    var nf=0;
+    h+='<tr><td class="nc '+tc+'">'+esc(c.nome||'')+'<div style="font-size:10px;color:#6b7770">'+esc(escRegimeTxt(c,e))+'</div></td>';
+    isos.forEach(function(iso){
+      var s=escEstado(c,iso,e), aj=((e.ajustes[iso]||{})[c.id])?' aj':'';
+      if(s==='F')nf++;
+      var txt=s===''?'-':s;
+      h+='<td><div class="cell '+(s||'X')+aj+'"'+(sup?' style="cursor:pointer" onclick="escAjusteForm(\''+c.id+'\',\''+iso+'\')"':'')+' title="'+esc((ESC_AJ_NOME[s]||'')+(aj?' (ajuste)':''))+'">'+txt+'</div></td>';
+    });
+    h+='<td style="font-weight:600;font-size:12px;padding:0 6px">'+nf+'</td></tr>';
   });
-  h+='</tbody></table></div><div style="margin-top:8px;font-size:12px;color:#6b7770">T = Trabalho | F = Folga</div>';
+  // cobertura por turno
+  h+='<tr><td colspan="'+(nd+2)+'" style="height:2px;background:#E0E8E2;padding:0"></td></tr>';
+  ESC_TURNOS.filter(function(t){return eq.some(function(c){return escTurnosDe(c,e).indexOf(t)>=0;})||(e.minimos[t]||[]).some(function(v){return Number(v)>0;});}).forEach(function(t){
+    h+='<tr><td class="nc" style="font-size:11px;color:#1B4332">Pessoas na '+ESC_TURNO_NOME[t].toLowerCase()+'</td>';
+    isos.forEach(function(iso){
+      var n=escCobertura(iso,e,eq)[t], mi=escMinimo(e,t,escDow(iso)), baixo=mi&&n<mi;
+      h+='<td style="font-size:11px;font-weight:600;'+(baixo?'background:#fde2e2;color:#b42318':'color:#4a5751')+'" title="Mínimo: '+mi+'">'+n+(mi?'<span style="font-weight:400;font-size:9px">/'+mi+'</span>':'')+'</td>';
+    });
+    h+='<td></td></tr>';
+  });
+  h+='</tbody></table></div>'+
+    '<div style="margin-top:8px;font-size:12px;color:#6b7770">T = Trabalho | F = Folga | FE = Férias | AT = Atestado | OU = Outro afastamento | Borda escura = ajuste do líder</div>';
+  var av=escAvisos(y,m,e);
+  if(av.length){
+    h+='<div class="card esc-avisos" style="margin-top:12px"><div style="font-weight:700;color:#b45309;margin-bottom:6px"><i class="ti ti-alert-triangle"></i> '+av.length+' aviso(s) nesta escala</div>'+
+      av.slice(0,40).map(function(a){return '<div style="font-size:12px;padding:2px 0">'+esc(a.txt)+'</div>';}).join('')+(av.length>40?'<div style="font-size:12px;color:#6b7770">e mais '+(av.length-40)+'.</div>':'')+'</div>';
+  } else {
+    h+='<div style="margin-top:12px;font-size:12px;color:#1f7a3a"><i class="ti ti-circle-check"></i> Escala sem avisos neste mês.</div>';
+  }
   return h;
 }
+function escGerarClique(){
+  var y=ST.escY,m=ST.escM;
+  if(!confirm('Gerar as folgas da escala aleatória de '+MESES[m]+' '+y+'?\n\nAs folgas sorteadas antes para este mês serão refeitas. Ajustes feitos à mão (férias, atestado, trocas) continuam valendo.'))return;
+  var r=escGerarMelhor(y,m);
+  if(!r.n){alert('Ninguém da equipe está na escala aleatória.');return;}
+  escSalvar(r.e,function(){render();});
+}
+function escMinimosForm(){
+  var e=escCfg();
+  var cab='<tr><th></th>'+DIAS.map(function(d){return '<th style="font-size:11px;padding:4px">'+d+'</th>';}).join('')+'</tr>';
+  var lin=ESC_TURNOS.map(function(t){return '<tr><td style="font-size:12px;padding-right:6px">'+ESC_TURNO_NOME[t]+'</td>'+[0,1,2,3,4,5,6].map(function(dw){return '<td><input type="number" min="0" max="20" data-min="'+t+'-'+dw+'" value="'+escMinimo(e,t,dw)+'" style="width:44px;text-align:center"></td>';}).join('')+'</tr>';}).join('');
+  openModal('Mínimo de pessoas por turno',
+    '<div style="font-size:12px;color:#6b7770;margin-bottom:8px">Quantas pessoas precisam estar trabalhando em cada turno, em cada dia da semana. Quem faz 12x36 de dia conta na manhã e na tarde. Use 0 para não controlar.</div>'+
+    '<div style="overflow-x:auto"><table>'+cab+lin+'</table></div>',
+    [{l:'Cancelar',c:'sec',f:closeModal},{l:'Salvar',c:'',f:function(){
+      var mins={manha:[0,0,0,0,0,0,0],tarde:[0,0,0,0,0,0,0],noite:[0,0,0,0,0,0,0]};
+      document.querySelectorAll('[data-min]').forEach(function(el){var p=el.getAttribute('data-min').split('-');mins[p[0]][Number(p[1])]=Math.max(0,Number(el.value)||0);});
+      var e2=escCfg();e2.minimos=mins;escSalvar(e2,function(){closeModal();render();});
+    }}]);
+}
+function escAjusteForm(id,iso){
+  var c=(ST.data.equipe||[]).find(function(x){return x.id===id;});if(!c)return;
+  var e=escCfg(), atual=(e.ajustes[iso]||{})[id]||'', base=escBase(c,iso,e);
+  var ops=[['','Seguir a escala ('+(ESC_AJ_NOME[base]||'sem plantão')+')'],['T','Trabalho'],['F','Folga'],['FE','Férias'],['AT','Atestado'],['OU','Outro afastamento']];
+  openModal(c.nome+', '+iso.split('-').reverse().join('/')+' ('+DIAS[escDow(iso)]+')',
+    '<label>Neste dia</label><select id="eaj">'+ops.map(function(o){return '<option value="'+o[0]+'"'+(o[0]===atual?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select>'+
+    '<div class="form-grid" style="margin-top:10px"><div><label>Aplicar até (opcional, para férias)</label><input type="date" id="eajate" min="'+iso+'"></div></div>'+
+    '<div style="font-size:12px;color:#6b7770;margin-top:6px">Para trocar uma folga de dia, marque Trabalho no dia antigo e Folga no dia novo.</div>',
+    [{l:'Cancelar',c:'sec',f:closeModal},{l:'Salvar',c:'',f:function(){
+      var v=document.getElementById('eaj').value, ate=document.getElementById('eajate').value||iso;
+      if(ate<iso)ate=iso;
+      var e2=escCfg(), n=0;
+      for(var d=iso;d<=ate&&n<120;d=addDays(d,1),n++){
+        if(!e2.ajustes[d])e2.ajustes[d]={};
+        if(v)e2.ajustes[d][id]=v; else delete e2.ajustes[d][id];
+      }
+      escSalvar(e2,function(){closeModal();render();});
+    }}]);
+}
+
 function imprimirEscala(){
   var conteudo=document.getElementById('content').innerHTML;
   var win=window.open('','_blank');
@@ -2718,6 +3019,7 @@ function imprimirEscala(){
     '.esc-tbl th{background:#f0f0f0;font-weight:600}'+
     '.esc-tbl th.nc,.esc-tbl td.nc{text-align:left;min-width:130px;position:static}'+
     '.cell.T{background:#cfe8d9}.cell.F{background:#fde2cf}'+
+    '.cell.FE{background:#dbe7f7}.cell.AT{background:#fde2e2}.cell.OU{background:#ececec}.esc-avisos{border:1px solid #f0d9b5;padding:8px;margin-top:10px}'+
     '.cell{width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-weight:600;margin:auto}'+
     '.th.we{background:#eef2ee}'+
     '@media print{button{display:none}}'+
