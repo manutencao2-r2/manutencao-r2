@@ -416,6 +416,13 @@ body.campo-on .modal{max-height:calc(100% - 40px)!important}
 .gal-item span{font-size:11px;color:#5d6b64;padding:5px 8px}
 .gal-item:hover{border-color:#2D6A4F;box-shadow:0 2px 8px rgba(10,42,34,.12)}
 .gal-item.sem img{opacity:.2}
+.gal-cel{position:relative}
+.gal-cel .gal-item{width:100%}
+.gal-ck{position:absolute;top:6px;left:6px;width:28px;height:28px;border-radius:8px;background:rgba(255,255,255,.92);border:1px solid #C9D6CD;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2}
+.gal-ck input{width:17px;height:17px;margin:0;cursor:pointer;accent-color:#1B4332}
+.gal-cel.on .gal-item{border-color:#1B4332;box-shadow:0 0 0 2px #1B4332}
+.gal-sel{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-4px 0 14px;padding:8px 10px;background:#F2F6F3;border-radius:10px;font-size:13px;color:#1B4332}
+.gal-sel .q{font-weight:700;margin-right:auto}
 .gal-big{background:#0A2A22;border-radius:10px;display:flex;align-items:center;justify-content:center;min-height:200px}
 .gal-big img{max-width:100%;max-height:70vh;display:block;border-radius:10px}
 
@@ -532,6 +539,19 @@ html.r2-noite .kcard.r2-atrasado,html.r2-noite .cp-card.r2-atrasado,html.r2-noit
     <button onclick="fazerLogin()" style="width:100%;padding:12px;background:#1B4332;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer">
       Entrar
     </button>
+    <div id="login-rede" style="display:none;margin-top:18px;padding-top:16px;border-top:1px solid #E0E8E2">
+      <div style="font-size:13px;color:#1B4332;font-weight:600;margin-bottom:10px">Acesso do Prumo Controle</div>
+      <div style="margin-bottom:10px">
+        <label style="display:block;font-size:12px;color:#6b7770;font-weight:500;margin-bottom:4px">Login</label>
+        <input id="login-rede-lg" autocomplete="username" style="width:100%;padding:10px;border:1px solid #E0E8E2;border-radius:8px;font-size:14px">
+      </div>
+      <div style="margin-bottom:14px">
+        <label style="display:block;font-size:12px;color:#6b7770;font-weight:500;margin-bottom:4px">Senha</label>
+        <input id="login-rede-pw" type="password" autocomplete="current-password" style="width:100%;padding:10px;border:1px solid #E0E8E2;border-radius:8px;font-size:14px">
+      </div>
+      <button id="login-rede-bt" onclick="fazerLoginRede()" style="width:100%;padding:12px;background:#0A2A22;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer">Entrar como gerência da rede</button>
+    </div>
+    <div style="text-align:center;margin-top:14px"><a href="#" id="login-rede-lk" onclick="loginRedeAlternar();return false;" style="font-size:13px;color:#1B4332">Entrar com o acesso do Prumo Controle</a></div>
   </div>
 </div>
 
@@ -5276,13 +5296,36 @@ function abrirDriveHotel(){
 }
 
 /* ---------- Galeria de fotos do Drive (Gestao) ---------- */
-var GAL = {dados:null, mes:'', local:'', origem:'', carregando:false, erro:''};
+var GAL = {dados:null, mes:'', local:'', origem:'', carregando:false, erro:'', sel:{}};
+function galVisiveis(){
+  var d=GAL.dados||{locais:[]};
+  return (d.locais||[]).filter(function(l){return !GAL.local||l.nome===GAL.local;}).reduce(function(a,l){ return a.concat(galFiltraOrigem(l)); },[]);
+}
+function galQtdSel(){ return Object.keys(GAL.sel).length; }
+function galMarcar(id,on){ if(on) GAL.sel[id]=1; else delete GAL.sel[id]; render(); }
+function galMarcarTodas(){ galVisiveis().forEach(function(f){ GAL.sel[f.id]=1; }); render(); }
+function galDesmarcarTodas(){ GAL.sel={}; render(); }
+/* baixa os arquivos originais direto do Drive, um por vez */
+function galBaixar(ids){
+  ids=(ids||Object.keys(GAL.sel)).filter(Boolean);
+  if(!ids.length){ alert('Selecione ao menos uma foto.'); return; }
+  if(ids.length>40&&!confirm('Baixar '+ids.length+' fotos? O navegador pode pedir para permitir vários downloads.')) return;
+  ids.forEach(function(id,i){
+    setTimeout(function(){
+      var f=document.createElement('iframe'); f.style.display='none';
+      f.src='https://drive.google.com/uc?export=download&id='+encodeURIComponent(id);
+      document.body.appendChild(f);
+      setTimeout(function(){ try{ f.remove(); }catch(e){} },120000);
+    }, i*700);
+  });
+  if(typeof toast==='function') try{ toast(ids.length+' foto(s) sendo baixada(s)'); }catch(e){}
+}
 function galCarregar(mes){
   if(!window.R2_DRIVE_URL||R2_DRIVE_URL.indexOf('https://')!==0){ GAL.erro='Pasta do Drive não configurada.'; render(); return; }
   GAL.carregando=true; GAL.erro=''; if(ST.page==='drive') render();
   fetch(R2_DRIVE_URL,{method:'POST',body:JSON.stringify({acao:'galeria',token:r2Token(),hotel:R2_NOME,mes:mes||''})})
     .then(function(r){return r.json();})
-    .then(function(j){ if(!j||!j.ok) throw new Error((j&&j.erro)||'resposta inválida'); GAL.dados=j; GAL.mes=j.mes||''; if(GAL.local&&!(j.locais||[]).some(function(l){return l.nome===GAL.local;})) GAL.local=''; })
+    .then(function(j){ if(!j||!j.ok) throw new Error((j&&j.erro)||'resposta inválida'); GAL.dados=j; GAL.sel={}; GAL.mes=j.mes||''; if(GAL.local&&!(j.locais||[]).some(function(l){return l.nome===GAL.local;})) GAL.local=''; })
     .catch(function(e){ GAL.erro='Não foi possível carregar as fotos ('+e.message+').'; })
     .then(function(){ GAL.carregando=false; if(ST.page==='drive') render(); });
 }
@@ -5315,6 +5358,11 @@ function renderGaleria(){
       '<button class="btn sec" onclick="galCarregar(GAL.mes)"'+(GAL.carregando?' disabled':'')+'><i class="ti ti-refresh"></i> Atualizar</button>'+
       '<button class="btn sec" onclick="abrirDriveHotel()"><i class="ti ti-brand-google-drive"></i> Abrir no Drive</button>'+
     '</div></div>';
+  var nSel=galQtdSel();
+  if(total&&!GAL.erro) topo+='<div class="gal-sel"><span class="q">'+(nSel?nSel+' foto(s) selecionada(s)':'Marque as fotos para baixar')+'</span>'+
+    '<button class="btn sec" onclick="galMarcarTodas()"><i class="ti ti-checks"></i> Selecionar todas</button>'+
+    '<button class="btn sec" onclick="galDesmarcarTodas()"'+(nSel?'':' disabled')+'><i class="ti ti-square"></i> Desmarcar todas</button>'+
+    '<button class="btn" onclick="galBaixar()"'+(nSel?'':' disabled')+'><i class="ti ti-download"></i> Baixar'+(nSel?' ('+nSel+')':'')+'</button></div>';
   var corpo;
   if(GAL.erro) corpo='<div style="padding:30px;text-align:center;color:#c0392b">'+esc(GAL.erro)+'</div>';
   else if(GAL.carregando&&!GAL.dados) corpo='<div style="padding:40px;text-align:center;color:#6b7770">Carregando fotos do Drive...</div>';
@@ -5322,9 +5370,11 @@ function renderGaleria(){
   else corpo=locais.map(function(l){
     return '<div class="gal-grupo"><div class="gal-tit">'+esc(l.nome)+' <span>'+l.fotos.length+'</span></div><div class="gal-grid">'+
       l.fotos.map(function(f){
-        return '<button class="gal-item" data-id="'+esc(f.id)+'" data-loc="'+esc(l.nome)+'" onclick="galVer(this.getAttribute(\'data-loc\'),this.getAttribute(\'data-id\'))">'+
+        var on=!!GAL.sel[f.id];
+        return '<div class="gal-cel'+(on?' on':'')+'"><label class="gal-ck" title="Selecionar para baixar"><input type="checkbox" data-id="'+esc(f.id)+'"'+(on?' checked':'')+' onchange="galMarcar(this.getAttribute(\'data-id\'),this.checked)"></label>'+
+          '<button class="gal-item" data-id="'+esc(f.id)+'" data-loc="'+esc(l.nome)+'" onclick="galVer(this.getAttribute(\'data-loc\'),this.getAttribute(\'data-id\'))">'+
           '<img src="'+galThumb(f.id,400)+'" loading="lazy" alt="Foto '+esc(l.nome)+'" onerror="this.parentNode.classList.add(\'sem\')">'+
-          '<span>'+esc(fmtDT(galData(f)))+(galDeChamado(f)?' · chamado':' · FOTOS')+'</span></button>';
+          '<span>'+esc(fmtDT(galData(f)))+(galDeChamado(f)?' · chamado':' · FOTOS')+'</span></button></div>';
       }).join('')+'</div></div>';
   }).join('');
   return '<div class="card">'+topo+corpo+'</div>';
@@ -5340,7 +5390,8 @@ function galVer(loc,id){
     (f.desc?'<div style="font-size:13px;color:#5d6b64;margin-top:8px">'+esc(f.desc)+'</div>':'')+
     '<div style="display:flex;gap:8px;justify-content:space-between;margin-top:10px;flex-wrap:wrap">'+
       '<div style="display:flex;gap:8px">'+nav(ant,'ti-chevron-left','Anterior')+nav(prox,'ti-chevron-right','Próxima')+'</div>'+
-      '<a class="btn sec" href="https://drive.google.com/file/d/'+encodeURIComponent(f.id)+'/view" target="_blank" rel="noopener"><i class="ti ti-external-link"></i> Abrir no Drive</a>'+
+      '<div style="display:flex;gap:8px"><button class="btn sec" data-id="'+esc(f.id)+'" onclick="galBaixar([this.getAttribute(\'data-id\')])"><i class="ti ti-download"></i> Baixar</button>'+
+      '<a class="btn sec" href="https://drive.google.com/file/d/'+encodeURIComponent(f.id)+'/view" target="_blank" rel="noopener"><i class="ti ti-external-link"></i> Abrir no Drive</a></div>'+
     '</div>',
     [{l:'Fechar',c:'sec',f:closeModal}]);
 }
@@ -5371,6 +5422,9 @@ function init(){
   buildNav();
   var senhaEl=document.getElementById('login-senha');
   if(senhaEl) senhaEl.onkeydown=function(e){if(e.key==='Enter')fazerLogin();};
+  var rpw=document.getElementById('login-rede-pw'), rlg=document.getElementById('login-rede-lg');
+  if(rpw) rpw.onkeydown=function(e){if(e.key==='Enter')fazerLoginRede();};
+  if(rlg) rlg.onkeydown=function(e){if(e.key==='Enter'&&rpw)rpw.focus();};
   r2ConferirSessao().then(function(info){ if(info) r2Entrar(info); else r2MostrarLogin(); });
 }
 
@@ -5430,6 +5484,41 @@ async function r2MostrarLogin(){
 }
 function popularLoginSelect(){ r2MostrarLogin(); }
 
+/* acesso do Prumo Controle vale em todos os hoteis da rede, tambem na tela de login de cada hotel */
+function loginRedeAlternar(){
+  var b=document.getElementById('login-rede'), lk=document.getElementById('login-rede-lk'); if(!b) return;
+  var abrir=b.style.display==='none';
+  b.style.display=abrir?'block':'none';
+  if(lk) lk.textContent=abrir?'Entrar com o usuário do hotel':'Entrar com o acesso do Prumo Controle';
+  if(abrir){ var i=document.getElementById('login-rede-lg'); if(i) setTimeout(function(){i.focus();},30); }
+}
+async function fazerLoginRede(){
+  var lgEl=document.getElementById('login-rede-lg'), pwEl=document.getElementById('login-rede-pw'), bt=document.getElementById('login-rede-bt');
+  var erro=document.getElementById('login-erro');
+  function msg(t){ erro.style.display='block'; erro.textContent=t; }
+  var lg=(lgEl.value||'').trim(), pw=pwEl.value;
+  if(!lg||!pw){ msg('Informe o login e a senha do Prumo Controle.'); return; }
+  msg('Entrando...'); bt.disabled=true;
+  try{
+    var rr=await fetch(SUPA_URL+'/rest/v1/rpc/r2_portal_entrar',{method:'POST',headers:{apikey:SUPA_KEY,Authorization:'Bearer '+SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_login:lg,p_senha:pw})});
+    var tx=await rr.text(), r=null; try{ r=tx?JSON.parse(tx):null; }catch(x){}
+    if(!rr.ok) throw new Error((r&&r.message)||tx.slice(0,160));
+    if(!r||!r.ok){
+      pwEl.value='';
+      if(r&&r.erro==='bloqueado') msg('Muitas tentativas erradas. Tente de novo às '+r2Hora(r.ate)+' ou peça a outro administrador para desbloquear.');
+      else msg('Login ou senha do Prumo Controle incorretos.'+(r&&r.restantes&&r.restantes<=2?' Restam '+r.restantes+' tentativa(s) antes de bloquear por 15 minutos.':''));
+      bt.disabled=false; return;
+    }
+    var sess={login:r.login,nome:r.nome||r.login,token:r.token,expira:Date.parse(r.expira)||Date.now()+30*864e5};
+    try{ localStorage.setItem('r2_portal_sessao',JSON.stringify(sess)); }catch(x){}
+    erro.style.display='none'; pwEl.value=''; bt.disabled=false;
+    r2Entrar({tipo:'portal',nome:sess.nome,_token:r.token});
+  }catch(e){
+    bt.disabled=false;
+    msg(r2SemRede(e)?'Sem conexão com o servidor. Verifique a internet e tente de novo.':'Não foi possível entrar: '+e.message);
+  }
+}
+
 async function fazerLogin(){
   var uid=document.getElementById('login-user').value, senhaEl=document.getElementById('login-senha'), senha=senhaEl.value;
   var erro=document.getElementById('login-erro');
@@ -5457,6 +5546,8 @@ async function fazerLogin(){
 function fazerLogout(){
   try{ if(typeof r2PushDesativar==='function') r2PushDesativar(); }catch(e){}
   var tk=r2TokenHotel(), eraPortal=R2_SESSAO&&R2_SESSAO.tipo==='portal';
+  // acesso da rede aberto direto no endereco do hotel: sair encerra o acesso da rede neste aparelho
+  if(eraPortal&&window.parent===window){ tk=tk||R2_SESSAO._token||r2TokenPortal(); try{ localStorage.removeItem('r2_portal_sessao'); }catch(e){} }
   if(tk) r2Rpc('r2_logout',{p_token:tk}).catch(function(){});
   try{ localStorage.removeItem(R2K('sessao')); localStorage.removeItem(R2K('sessao_info')); localStorage.removeItem(R2K('lg_user')); }catch(e){}
   R2_SESSAO=null;
