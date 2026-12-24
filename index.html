@@ -7570,17 +7570,17 @@ function r2pSecCtl(){
   if(C.erro) return '<div class="r2p-card"><h3 style="margin:0 0 6px"><i class="ti ti-building-community"></i> Conectados ao Prumo Controle</h3><div class="r2p-empty">'+r2pEsc(C.erro)+'</div></div>';
   var L=C.lista, pessoas={};
   L.forEach(function(x){ (pessoas[x.login]=pessoas[x.login]||{nome:x.nome,login:x.login,s:[]}).s.push(x); });
-  var P=Object.keys(pessoas).map(function(k){return pessoas[k];}).sort(function(a,b){return String(a.nome||a.login).localeCompare(String(b.nome||b.login));});
+  var P=Object.keys(pessoas).map(function(k){return pessoas[k];}).sort(function(a,b){return String(a.login).localeCompare(String(b.login));});
   var cel=L.filter(function(x){return r2pCtlTipo(x.navegador)!=='Navegador do computador';}).length;
   var html='<div class="r2p-card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">'+
     '<div><h3 style="margin:0"><i class="ti ti-building-community"></i> Conectados ao Prumo Controle</h3>'+
     '<div style="font-size:13px;color:#6b7770;margin-top:4px">'+P.length+' pessoa'+(P.length===1?'':'s')+' · '+L.length+' conex'+(L.length===1?'ão':'ões')+' ativa'+(L.length===1?'':'s')+' ('+cel+' pelo celular). Desconectar encerra o acesso naquele aparelho na hora; a pessoa precisa entrar de novo com login e senha.</div></div>'+
     '<button class="r2p-btn sm" onclick="R2P.ctl.lista=null;r2pRenderDash()"><i class="ti ti-refresh"></i> Atualizar</button></div>';
   if(!L.length) html+='<div class="r2p-empty" style="margin-top:10px">Ninguém conectado no momento.</div>';
-  else html+='<div style="overflow-x:auto;margin-top:10px"><table class="r2p-tab" style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;color:#6b7770"><th style="padding:6px 8px">Pessoa</th><th style="padding:6px 8px">Aparelho</th><th style="padding:6px 8px">Por onde</th><th style="padding:6px 8px">Entrou em</th><th style="padding:6px 8px">Vale até</th><th></th></tr></thead><tbody>'+
+  else html+='<div style="overflow-x:auto;margin-top:10px"><table class="r2p-tab" style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;color:#6b7770"><th style="padding:6px 8px">Pessoa</th><th style="padding:6px 8px">Aparelho</th><th style="padding:6px 8px">Por onde</th><th style="padding:6px 8px">Último uso</th><th style="padding:6px 8px">Vale até</th><th></th></tr></thead><tbody>'+
     P.map(function(p){ return p.s.map(function(x,j){ var d=r2pAparDesc(x.navegador), i=L.indexOf(x);
       return '<tr style="border-top:1px solid #E6ECE8">'+
-        '<td style="padding:8px">'+(j===0?'<b>'+r2pEsc(p.nome||p.login)+'</b><div style="font-size:11px;color:#6b7770">'+r2pEsc(p.login)+' · '+p.s.length+' conex'+(p.s.length===1?'ão':'ões')+'</div>':'')+'</td>'+
+        '<td style="padding:8px">'+(j===0?'<b>'+r2pEsc(p.login)+'</b><div style="font-size:11px;color:#6b7770">'+r2pEsc(p.nome||'')+' · '+p.s.length+' conex'+(p.s.length===1?'ão':'ões')+'</div>':'')+'</td>'+
         '<td style="padding:8px"><i class="ti '+d.icone+'"></i> '+r2pEsc(d.txt)+'</td>'+
         '<td style="padding:8px">'+r2pCtlTipo(x.navegador)+'</td>'+
         '<td style="padding:8px;white-space:nowrap">'+r2pAparData(x.ultimo_uso||x.criado_em)+'</td>'+
@@ -7592,7 +7592,7 @@ function r2pSecCtl(){
 }
 async function r2pCtlEncerrar(i){
   var x=R2P.ctl.lista[i]; if(!x) return;
-  if(!confirm('Desconectar '+(x.nome||x.login)+' do Prumo Controle neste aparelho ('+r2pAparDesc(x.navegador).txt+')? A pessoa vai precisar entrar de novo com login e senha.')) return;
+  if(!confirm('Desconectar '+(x.login||x.nome)+' do Prumo Controle neste aparelho ('+r2pAparDesc(x.navegador).txt+')? A pessoa vai precisar entrar de novo com login e senha.')) return;
   try{ var r=await r2pRpc('r2_portal_sessao_encerrar',{p_id:x.id}); if(!r||r.ok===false) throw new Error(r&&r.erro==='sem_permissao'?'sem permissão':'a conexão já tinha sido encerrada');
     R2P.ctl.lista=null; r2pRenderDash(); }
   catch(e){ alert('Não foi possível desconectar: '+e.message); R2P.ctl.lista=null; r2pRenderDash(); }
