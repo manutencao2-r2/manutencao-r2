@@ -7549,7 +7549,56 @@ function r2pSecApp(){
       H.map(function(x){return cartao(x.nome,'Abre direto este hotel',x.numero,false);}).join('')+
     '</div></div>';
 }
-function r2pSecAparelhos(){
+/* ---------- quem esta conectado ao Prumo Controle ---------- */
+R2P.ctl = R2P.ctl || {lista:null, carregando:false, erro:''};
+function r2pCtlCarregar(){
+  if(R2P.ctl.carregando) return;
+  R2P.ctl.carregando=true; R2P.ctl.erro='';
+  r2pRpc('r2_portal_sessoes',{}).then(function(r){ if(!r||r.ok===false) throw new Error(r&&r.erro==='sem_permissao'?'Só quem entra pelo Prumo Controle vê esta lista.':'falhou'); R2P.ctl.lista=r.lista||[]; })
+    .catch(function(e){ R2P.ctl.erro=/r2_portal_sessoes|function|404/i.test(e.message)?'A lista de conexões ainda não foi instalada no banco.':e.message; })
+    .then(function(){ R2P.ctl.carregando=false; if(R2P.view==='dashboard'&&R2P.aba==='aparelhos') r2pRenderDash(); });
+}
+function r2pCtlTipo(nav){
+  var n=String(nav||'');
+  if(/; wv\)|PrumoApp/i.test(n)) return 'App Prumo';
+  if(/Android|iPhone|iPad/i.test(n)) return 'Navegador do celular';
+  return 'Navegador do computador';
+}
+function r2pSecCtl(){
+  var C=R2P.ctl;
+  if(C.lista===null&&!C.erro){ if(R2P.aba==='aparelhos') r2pCtlCarregar(); return '<div class="r2p-card"><div class="r2p-empty">Carregando conexões do Prumo Controle...</div></div>'; }
+  if(C.erro) return '<div class="r2p-card"><h3 style="margin:0 0 6px"><i class="ti ti-building-community"></i> Conectados ao Prumo Controle</h3><div class="r2p-empty">'+r2pEsc(C.erro)+'</div></div>';
+  var L=C.lista, pessoas={};
+  L.forEach(function(x){ (pessoas[x.login]=pessoas[x.login]||{nome:x.nome,login:x.login,s:[]}).s.push(x); });
+  var P=Object.keys(pessoas).map(function(k){return pessoas[k];}).sort(function(a,b){return String(a.nome||a.login).localeCompare(String(b.nome||b.login));});
+  var cel=L.filter(function(x){return r2pCtlTipo(x.navegador)!=='Navegador do computador';}).length;
+  var html='<div class="r2p-card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">'+
+    '<div><h3 style="margin:0"><i class="ti ti-building-community"></i> Conectados ao Prumo Controle</h3>'+
+    '<div style="font-size:13px;color:#6b7770;margin-top:4px">'+P.length+' pessoa'+(P.length===1?'':'s')+' · '+L.length+' conex'+(L.length===1?'ão':'ões')+' ativa'+(L.length===1?'':'s')+' ('+cel+' pelo celular). Desconectar encerra o acesso naquele aparelho na hora; a pessoa precisa entrar de novo com login e senha.</div></div>'+
+    '<button class="r2p-btn sm" onclick="R2P.ctl.lista=null;r2pRenderDash()"><i class="ti ti-refresh"></i> Atualizar</button></div>';
+  if(!L.length) html+='<div class="r2p-empty" style="margin-top:10px">Ninguém conectado no momento.</div>';
+  else html+='<div style="overflow-x:auto;margin-top:10px"><table class="r2p-tab" style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;color:#6b7770"><th style="padding:6px 8px">Pessoa</th><th style="padding:6px 8px">Aparelho</th><th style="padding:6px 8px">Por onde</th><th style="padding:6px 8px">Entrou em</th><th style="padding:6px 8px">Vale até</th><th></th></tr></thead><tbody>'+
+    P.map(function(p){ return p.s.map(function(x,j){ var d=r2pAparDesc(x.navegador), i=L.indexOf(x);
+      return '<tr style="border-top:1px solid #E6ECE8">'+
+        '<td style="padding:8px">'+(j===0?'<b>'+r2pEsc(p.nome||p.login)+'</b><div style="font-size:11px;color:#6b7770">'+r2pEsc(p.login)+' · '+p.s.length+' conex'+(p.s.length===1?'ão':'ões')+'</div>':'')+'</td>'+
+        '<td style="padding:8px"><i class="ti '+d.icone+'"></i> '+r2pEsc(d.txt)+'</td>'+
+        '<td style="padding:8px">'+r2pCtlTipo(x.navegador)+'</td>'+
+        '<td style="padding:8px;white-space:nowrap">'+r2pAparData(x.ultimo_uso||x.criado_em)+'</td>'+
+        '<td style="padding:8px;white-space:nowrap">'+r2pAparData(x.expira_em)+'</td>'+
+        '<td style="padding:8px;text-align:right;white-space:nowrap">'+(x.atual?'<span style="color:#2D6A4F;font-weight:600">Este aparelho</span>':
+          '<button class="r2p-btn sm" style="background:#fff;color:#c0392b;border:1px solid #f0c9c4" onclick="r2pCtlEncerrar('+i+')"><i class="ti ti-logout"></i> Desconectar</button>')+'</td></tr>';
+    }).join(''); }).join('')+'</tbody></table></div>';
+  return html+'</div>';
+}
+async function r2pCtlEncerrar(i){
+  var x=R2P.ctl.lista[i]; if(!x) return;
+  if(!confirm('Desconectar '+(x.nome||x.login)+' do Prumo Controle neste aparelho ('+r2pAparDesc(x.navegador).txt+')? A pessoa vai precisar entrar de novo com login e senha.')) return;
+  try{ var r=await r2pRpc('r2_portal_sessao_encerrar',{p_id:x.id}); if(!r||r.ok===false) throw new Error(r&&r.erro==='sem_permissao'?'sem permissão':'a conexão já tinha sido encerrada');
+    R2P.ctl.lista=null; r2pRenderDash(); }
+  catch(e){ alert('Não foi possível desconectar: '+e.message); R2P.ctl.lista=null; r2pRenderDash(); }
+}
+function r2pSecAparelhos(){ return r2pSecCtl()+r2pSecAparelhosHoteis(); }
+function r2pSecAparelhosHoteis(){
   var A=R2P.apar;
   if(A.lista===null&&!A.erro){ if(R2P.aba==='aparelhos') r2pAparCarregar(); return '<div class="r2p-card"><div class="r2p-empty">Carregando aparelhos...</div></div>'; }
   if(A.erro) return '<div class="r2p-card"><div class="r2p-empty">'+r2pEsc(A.erro)+'</div><div style="text-align:center;margin-top:10px"><button class="r2p-btn sm" onclick="R2P.apar.lista=null;R2P.apar.erro=\'\';r2pRenderDash()">Tentar de novo</button></div></div>';
